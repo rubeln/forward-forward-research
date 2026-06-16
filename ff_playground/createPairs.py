@@ -1,0 +1,134 @@
+import os
+
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import MinMaxScaler
+
+np.set_printoptions(precision=3, suppress=True)
+import random
+# Make numpy printouts easier to read.
+np.set_printoptions(precision=3, suppress=True)
+import itertools
+import argparse
+
+
+
+def pop_random(lst):
+    """get random item from list"""
+    idx = random.randrange(0, len(lst))
+    return lst.pop(idx)
+
+
+def createLabeledPairs(X_train):
+    """Create Pairs between the labeled and unlabeled samples"""
+    pairs_label = []
+    lst = X_train.index.values.tolist()
+    
+    # Get the name of the target column (last column)
+    target_column = X_train.columns[-1]
+
+    ### each sample in one pair only
+    #while len(lst) > 0:
+    #    rand1 = pop_random(lst)
+    #    rand2 = pop_random(lst)
+    #    distance = X_train.loc[rand1].critical_temp - X_train.loc[rand2].critical_temp
+    #    pair_1 = (rand1, rand2, distance)
+    #    pair_2 = (rand2, rand1, -distance)
+    #    pairs_label.append(pair_1)
+    #    pairs_label.append(pair_2)
+
+    # each sample paired with every other sample
+    for rand1, rand2 in itertools.combinations_with_replacement(lst, 2):
+      if rand1 == rand2:
+          continue
+      distance = X_train.loc[rand1][target_column] - X_train.loc[rand2][target_column]
+      pair_1 = (rand1,rand2, distance)
+      pair_2 = (rand2,rand1, -distance)
+      pairs_label.append(pair_1)
+      pairs_label.append(pair_2)
+
+    return pairs_label
+
+def main(args):
+    ## read and scale data and save for training
+    path_data_labeled = args.filename
+    data_labeled = pd.read_csv(path_data_labeled,
+                               na_values='?', comment='\t',
+                               sep=',', header=0)
+
+    columns = data_labeled.columns
+    columnscale = columns[:-1]
+
+
+    # standard scaler
+    # std_scaler = StandardScaler()
+    # data_labeled[columnscale] = std_scaler.fit_transform(data_labeled[columnscale])
+
+    # minmax scaler; fit and transform all data except last column for better results
+    min_max_scaler = MinMaxScaler()
+    data_labeled[columnscale] = min_max_scaler.fit_transform(data_labeled[columnscale])
+
+    ### i: number of labeled samples, j: number of random splits oer number of labeled samples
+    for i in [5,10,20,50]:
+        for j in range(5):
+            start_path = "dataset_double_random_different_num_labeled_multiple"
+            directory_name = "{}".format(i)
+            directory_name_2 = "{}".format(j)
+            if not os.path.exists(os.path.join(start_path, directory_name,directory_name_2)):
+                os.makedirs(os.path.join(start_path, directory_name,directory_name_2))
+            base_path = os.path.join(start_path, directory_name,directory_name_2)
+
+
+            train_labeled = data_labeled.sample(i) # i random items to be returned
+            rest = data_labeled.drop(train_labeled.index) # remove chosen columns from sample
+
+            # Adjust sample sizes based on dataset size
+            eval_size = min(50, len(rest) // 2)  # Use 50 or half of remaining, whichever is smaller
+            evaluation = rest.sample(eval_size)
+            rest_labeled = rest.drop(evaluation.index)
+
+            # Use up to 250 unlabeled samples, or whatever is available
+            unlabeled_size = min(250, len(rest_labeled))
+            train_unlabeled = rest_labeled.sample(unlabeled_size)
+            test_labeled =  rest_labeled.drop(train_unlabeled.index)
+
+
+            path_train_labeled = "train_labeled_norm.csv"
+            path_test_labeled = "test_norm.csv"
+            path_train_unlabeled = "train_unlabeled_norm.csv"
+            path_evaluation = "evaluation.csv"
+
+            train_labeled.to_csv(os.path.join(base_path, path_train_labeled), index=True, index_label= "index")
+            test_labeled.to_csv(os.path.join(base_path, path_test_labeled), index=True, index_label= "index")
+            train_unlabeled.to_csv(os.path.join(base_path, path_train_unlabeled), index=True, index_label="index")
+            evaluation.to_csv(os.path.join(base_path, path_evaluation), index=True, index_label="index")
+
+            # Create labeled pairs; each sample paired with every other sample; Distance included
+            pairs_labeled = np.asarray(createLabeledPairs(train_labeled))
+            pairs_evaluation= np.asarray(createLabeledPairs(evaluation))
+
+            path_pairs_labeled = "pairs_norm.csv"
+            path_evaluation_pairs = "pairs_eval_norm.csv"
+            df = pd.DataFrame.from_records(
+                pairs_labeled, columns=['Sample1', "Sample2", 'Difference'])
+            df.to_csv(os.path.join(base_path, path_pairs_labeled), index = False, index_label= "index")
+
+            df_eval = pd.DataFrame.from_records(
+                pairs_evaluation, columns=['Sample1', "Sample2", 'Difference'])
+            df_eval.to_csv(os.path.join(base_path, path_evaluation_pairs), index=False, index_label="index")
+
+
+def add_arguments():
+    ap = argparse.ArgumentParser(prog='SSR', description='SSR')
+    ap.add_argument('--csv_path', '-p', dest="filename", metavar='FILE', help='path to the csv file',
+                    default="dataset/boston_housing.csv")
+
+    args = ap.parse_args()
+    return args
+
+
+if __name__ == "__main__":
+    args = add_arguments()
+    main(args)
+
+print("finished")
