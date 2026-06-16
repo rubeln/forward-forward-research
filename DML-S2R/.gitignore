@@ -1,0 +1,13 @@
+/dataset/UTKFACEBOTH/UTKFace/
+__pycache__/
+Save/
+Saves/
+.idea/
+.venv/
+triplets/*
+Saves/
+dataset*/
+triplets
+*.png
+
+

@@ -1,0 +1,26 @@
+# Modified by: Adina
+
+dataset_params:
+  dataset_path: "dataset_double_random_different_num_labeled_multiple"
+  num_labeled_samples: [20]
+  num_splits: 5
+
+model_params:
+  name: 'SiameseNew'
+  number_of_neurons: 100
+  in_channels: 13
+
+exp_params:
+  batch_size: 16
+  epochs: 20
+  LR: 0.001
+  optimizer: "adam"
+  num_posneg: 5
+
+logging_params:
+  number: "0"
+  save_dir: "Saves/"
+  approach: "Superconductivity"
+  name: "test_again"
+  manual_seed: 1265
+  date : ""
