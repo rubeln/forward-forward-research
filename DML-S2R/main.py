@@ -24,11 +24,11 @@ def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
     ## dataset for the first part of the training with tuples; prepped from createPairs.py
     siamese_dataset = SiameseDataset(os.path.join(config['dataset_path'], "pairs_norm.csv"),
                                      os.path.join(config['dataset_path'], "train_labeled_norm.csv"))
-    ##dataset for validation; prepped from createPairs.py
+    ## dataset for validation; prepped from createPairs.py
     siamese_dataset_val = SiameseDataset(os.path.join(config['dataset_path'], "pairs_eval_norm.csv"),
                                          os.path.join(config['dataset_path'], "evaluation.csv"))
 
-    ##dataset for the first part of the training with tuples; prepped from createPairs.py
+    ## dataset for the first part of the training with tuples; prepped from createPairs.py
     triplet_dataset = TripletDataset(os.path.join(config['dataset_path'], "train_labeled_norm.csv"),
                                      os.path.join(config['dataset_path'], "train_unlabeled_norm.csv"),
                                      neuralnet=neuralnet, number_posneg=number_posneg)
@@ -51,14 +51,14 @@ def main(args):
     for i in config["dataset_params"]["num_labeled_samples"]:
         for j in range(config["dataset_params"]["num_splits"]):
 
-            ##create dataset path and name of directory for logging
+            ## create dataset path and name of directory for logging
             config["dataset_params"]["number"] = str(i)
             # Use the base path from the original config to avoid cumulative path building
             base_dataset_path = "dataset_double_random_different_num_labeled_multiple"
             config["dataset_params"]["dataset_path"] = os.path.join(base_dataset_path, str(i), str(j))
             config["logging_params"]["name"] = str(i) + "/" + str(j)
 
-            ##create save path for trained model
+            ## create save path for trained model
             save_path = os.path.join(config['logging_params']['save_dir'], config['logging_params']['approach'],
                                      config['logging_params']['name'])
             if not os.path.exists(save_path):

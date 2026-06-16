@@ -27,7 +27,7 @@ def createLabeledPairs(X_train):
     # Get the name of the target column (last column)
     target_column = X_train.columns[-1]
 
-    ###each sample in one pair only
+    ### each sample in one pair only
     #while len(lst) > 0:
     #    rand1 = pop_random(lst)
     #    rand2 = pop_random(lst)
@@ -50,7 +50,7 @@ def createLabeledPairs(X_train):
     return pairs_label
 
 def main(args):
-    ##read and scale data and save for training
+    ## read and scale data and save for training
     path_data_labeled = args.filename
     data_labeled = pd.read_csv(path_data_labeled,
                                na_values='?', comment='\t',
@@ -60,9 +60,9 @@ def main(args):
     columnscale = columns[:-1]
 
 
-    #standard scaler
-    #std_scaler = StandardScaler()
-    #data_labeled[columnscale] = std_scaler.fit_transform(data_labeled[columnscale])
+    # standard scaler
+    # std_scaler = StandardScaler()
+    # data_labeled[columnscale] = std_scaler.fit_transform(data_labeled[columnscale])
 
     # minmax scaler; fit and transform all data except last column for better results
     min_max_scaler = MinMaxScaler()

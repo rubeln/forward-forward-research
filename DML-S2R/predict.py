@@ -132,7 +132,15 @@ def main(args):
             predicted_output.append(prediction)
             error.append(np.abs(real_value - prediction))
         mae, rsme = metrics(real_output, predicted_output, error, error_counter)
-        return mae, rsme
+        
+        # Save predictions to CSV
+        df_predictions = pd.DataFrame({
+            'real': real_output,
+            'predicted': predicted_output,
+            'error': error
+        })
+        
+        return mae, rsme, df_predictions
 
 
 def add_arguments(path='Saves/Superconductivity/20/4/parameters.yaml'):
@@ -151,14 +159,29 @@ if __name__ == '__main__':
     args = add_arguments()
     list_mae = []
     list_rsme = []
+    all_predictions = []
+    
     for i in range(5):
         path = args.filename
         # path = "Saves/Approach3_representive_set_exp/100cluster/parameters.yaml"
-        mae, rmse = main(args)
+        mae, rmse, predictions_df = main(args)
         list_mae.append(mae)
         list_rsme.append(rmse)
+        
+        # Add run index to predictions dataframe
+        predictions_df['run'] = i
+        all_predictions.append(predictions_df)
 
+    # Save individual run metrics
     df = pd.DataFrame(list(zip(list_mae, list_rsme)),
                       columns=['MAE', 'RSME'])
-
     df.to_csv(os.path.join("Saves/results/100/", "metrics.csv"), index=True, index_label="index")
+    
+    # Save all predictions combined (only if file doesn't exist)
+    predictions_path = os.path.join("Saves/results/100/", "predictions.csv")
+    if not os.path.exists(predictions_path):
+        predictions_combined = pd.concat(all_predictions, ignore_index=True)
+        predictions_combined.to_csv(predictions_path, index=True, index_label="index")
+        print(f"Predictions saved to {predictions_path}")
+    else:
+        print(f"Predictions file already exists at {predictions_path}. Skipping...")

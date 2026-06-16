@@ -37,7 +37,7 @@ class SiameseNetworkNew(nn.Module):
             output1 = self.forward_once(input1.float())
             # forward pass of input 2
             output2 = self.forward_once(input2.float())
-            concat = th.cat((output1, output2), 1)  ##oder 0? das andere hat anscheinend eine andere Drehung?
+            concat = th.cat((output1, output2), 1)  ## oder 0? das andere hat anscheinend eine andere Drehung?
             output = self.forward_second(concat)
             return output.float()
         else:
@@ -131,7 +131,7 @@ class TripletDataset():
 
     def __getitem__(self, index):
 
-        ###extract triplets
+        ### extract triplets
         ld = self.labeled_data
         # Get the target column name (last column)
         target_column = self.labeled_data.columns[-1]
@@ -166,7 +166,7 @@ class TripletDataset():
         from sklearn.cluster import KMeans
         from sklearn.metrics import pairwise_distances_argmin_min
 
-        ##use True if clustering 5 most representive samples out of the 30 closest/farthest
+        ## use True if clustering 5 most representive samples out of the 30 closest/farthest
         number_for_clustering = 30
         use_clusetering = False
         if use_clusetering:
