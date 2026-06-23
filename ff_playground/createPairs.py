@@ -64,12 +64,12 @@ def main(args):
     # std_scaler = StandardScaler()
     # data_labeled[columnscale] = std_scaler.fit_transform(data_labeled[columnscale])
 
-    # minmax scaler; fit and transform all data except last column for better results
+    # minmax scaler; fit and transform all columns including target
     min_max_scaler = MinMaxScaler()
-    data_labeled[columnscale] = min_max_scaler.fit_transform(data_labeled[columnscale])
+    data_labeled[columns] = min_max_scaler.fit_transform(data_labeled[columns])
 
     ### i: number of labeled samples, j: number of random splits oer number of labeled samples
-    for i in [5,10,20,50]:
+    for i in [5,10,20,50,100]:
         for j in range(5):
             start_path = "dataset_double_random_different_num_labeled_multiple"
             directory_name = "{}".format(i)
@@ -121,7 +121,7 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(prog='SSR', description='SSR')
     ap.add_argument('--csv_path', '-p', dest="filename", metavar='FILE', help='path to the csv file',
-                    default="dataset/boston_housing.csv")
+                    default="dataset/california_housing.csv")
 
     args = ap.parse_args()
     return args

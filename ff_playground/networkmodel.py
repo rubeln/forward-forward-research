@@ -16,7 +16,7 @@ class SiameseNetworkNew(nn.Module):
 
         # Setting up the Sequential of CNN Layers
         self.fc1 = nn.Sequential(
-            nn.Linear(config['in_channels'], 100),
+            nn.Linear(config['in_channels'], config['number_of_neurons']),
             nn.ReLU(inplace=True),
             nn.Linear(config['number_of_neurons'], config['number_of_neurons']))
 

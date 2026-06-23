@@ -2,21 +2,23 @@
 
 dataset_params:
   dataset_path: "dataset_double_random_different_num_labeled_multiple"
-  num_labeled_samples: [20]
-  num_splits: 5
+  original_dataset_path: "dataset/california_housing.csv"
+  num_labeled_samples: [50]
+  num_splits: 1
 
 model_params:
   name: 'SiameseNew'
-  number_of_neurons: 100
-  in_channels: 13
+  number_of_neurons: 256
+  in_channels: 8
 
 exp_params:
   batch_size: 16
-  epochs: 20
-  LR: 0.001
+  epochs: 10
+  LR: 0.0005
   optimizer: "adam"
   num_posneg: 5
-
+  lr_fo: 0.0008
+  lr_out: 0.004
 logging_params:
   number: "0"
   save_dir: "Saves/"

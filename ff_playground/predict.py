@@ -5,8 +5,24 @@ import numpy as np
 import pandas as pd
 import torch as th
 import yaml
+from sklearn.preprocessing import MinMaxScaler
 
 import networkmodel
+
+
+def get_target_scale(original_dataset_path):
+    """Refit MinMaxScaler on original dataset to recover target min/max for denormalization."""
+    data = pd.read_csv(original_dataset_path, na_values='?', comment='\t', sep=',', header=0)
+    scaler = MinMaxScaler()
+    scaler.fit(data.values)
+    target_min = scaler.data_min_[-1]
+    target_max = scaler.data_max_[-1]
+    return target_min, target_max
+
+
+def denormalize(values, target_min, target_max):
+    """Invert MinMaxScaler normalization for the target column."""
+    return [v * (target_max - target_min) + target_min for v in values]
 
 
 def loadModel(path, **config):
@@ -20,7 +36,7 @@ def loadModel(path, **config):
 def loadData(**config):
     """ load labeled data for difference prediction
         load unlabeled data whose label is to be estimated
-                 """
+    """
     path_labeled_data = os.path.join(config['dataset_path'], "train_labeled_norm.csv")
     path_test_data = os.path.join(config['dataset_path'], "test_norm.csv")
 
@@ -63,9 +79,7 @@ def predictionFinalValue(differences_1, differences_2, value):
     voting_list = []
     for i, e in enumerate(value):
         voting_list.extend(0.5 * differences_1[i] - 0.5 * differences_2[i] + e)
-    a_not_negative = [x for x in voting_list if x >= 0]
-    a = np.histogram(a_not_negative)
-    return a_not_negative
+    return [x for x in voting_list if np.isfinite(x)]
 
 
 def predict(model, labeledData, testData, label_l, index):
@@ -122,7 +136,7 @@ def main(args):
         error_counter = 0
         # Get the target column name (last column)
         target_column = label.columns[-1]
-        for index in range(1, 100):
+        for index in range(1, 200):
             real_value = label.iloc[index][target_column]
             prediction = predict(model, labeledData, testData, label_l, index)
             if prediction == -1:
@@ -131,6 +145,20 @@ def main(args):
             real_output.append(real_value)
             predicted_output.append(prediction)
             error.append(np.abs(real_value - prediction))
+
+        if len(real_output) == 0:
+            print(f"All {error_counter} predictions failed (model produced NaN/Inf for every sample). "
+                  f"The model may not be trained yet or has numerical instability.")
+            return float('nan'), float('nan'), pd.DataFrame(columns=['real', 'predicted', 'error'])
+
+        # Denormalize to original scale if original dataset path is provided
+        original_dataset_path = config.get('dataset_params', {}).get('original_dataset_path')
+        if original_dataset_path:
+            target_min, target_max = get_target_scale(original_dataset_path)
+            real_output = denormalize(real_output, target_min, target_max)
+            predicted_output = denormalize(predicted_output, target_min, target_max)
+            error = [abs(r - p) for r, p in zip(real_output, predicted_output)]
+
         mae, rsme = metrics(real_output, predicted_output, error, error_counter)
         
         # Save predictions to CSV
@@ -143,28 +171,41 @@ def main(args):
         return mae, rsme, df_predictions
 
 
-def add_arguments(path='Saves/Superconductivity/20/4/parameters.yaml'):
+def add_arguments(path='Saves/Superconductivity/20/0/parameters.yaml'):
     ap = argparse.ArgumentParser(prog='Beta VAE', description='Beta VAE')
     ap.add_argument('--config', '-c',
                     dest="filename",
                     metavar='FILE',
                     help='path to the config file',
                     default=path)
+    ap.add_argument('--mode', '-m',
+                    dest="mode",
+                    choices=['backprop', 'forward_forward'],
+                    help='training mode used to produce the model (backprop or forward_forward)',
+                    default='backprop')
 
     args = ap.parse_args()
     return args
 
 
 if __name__ == '__main__':
-    args = add_arguments()
+    args = add_arguments('Saves/Superconductivity/50/0/parameters.yaml')
     list_mae = []
     list_rsme = []
     all_predictions = []
-    
+
+    # Select output filenames based on training mode
+    suffix = '_ff' if args.mode == 'forward_forward' else ''
+    metrics_filename = f'metrics{suffix}.csv'
+    predictions_filename = f'predictions{suffix}.csv'
+
     for i in range(5):
         path = args.filename
         # path = "Saves/Approach3_representive_set_exp/100cluster/parameters.yaml"
         mae, rmse, predictions_df = main(args)
+        if np.isnan(mae):
+            print(f"Run {i} skipped: no valid predictions.")
+            continue
         list_mae.append(mae)
         list_rsme.append(rmse)
         
@@ -174,14 +215,12 @@ if __name__ == '__main__':
 
     # Save individual run metrics
     df = pd.DataFrame(list(zip(list_mae, list_rsme)),
-                      columns=['MAE', 'RSME'])
-    df.to_csv(os.path.join("Saves/results/100/", "metrics.csv"), index=True, index_label="index")
-    
+                      columns=['MAE', 'MSE'])
+    df.to_csv(os.path.join("Saves/results/100/", metrics_filename), index=True, index_label="index")
+    print(f"Metrics saved to Saves/results/100/{metrics_filename}")
+
     # Save all predictions combined (only if file doesn't exist)
-    predictions_path = os.path.join("Saves/results/100/", "predictions.csv")
-    if not os.path.exists(predictions_path):
-        predictions_combined = pd.concat(all_predictions, ignore_index=True)
-        predictions_combined.to_csv(predictions_path, index=True, index_label="index")
-        print(f"Predictions saved to {predictions_path}")
-    else:
-        print(f"Predictions file already exists at {predictions_path}. Skipping...")
+    predictions_path = os.path.join("Saves/results/100/", predictions_filename)
+    predictions_combined = pd.concat(all_predictions, ignore_index=True)
+    predictions_combined.to_csv(predictions_path, index=True, index_label="index")
+    print(f"Predictions saved to {predictions_path}")

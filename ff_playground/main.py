@@ -3,6 +3,9 @@ import sys
 import argparse
 import yaml
 import os
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 from networkmodel import *
 from training_modes import *
 from torch.utils.data import DataLoader
@@ -93,12 +96,15 @@ def main(args):
             list_triplet = []
             list_eval = []
             cur_min_val_error = float(1e8)
+            lr_fo = config['exp_params'].get('lr_fo', 0.8e-3)
+            lr_out = config['exp_params'].get('lr_out', 0.8e-2)
 
             for t in range(config['exp_params']['epochs']):
 
                 print(f'Epoch {t + 1}')
                 model.train()
-                loss_mse = train(train_dataloader_tuples, model, optimizer, device)
+                loss_mse = train(train_dataloader_tuples, model, optimizer, device, mode=args.mode,
+                                 lr_fo=lr_fo, lr_out=lr_out)
                 loss_triplet, df = train_triplet(train_dataloader_triplet, model, optimizer, device,
                                                  config['exp_params']["num_posneg"])
                 model.eval()
@@ -119,6 +125,35 @@ def main(args):
 
             df.to_csv(os.path.join(save_path, "loss.csv"), index=True, index_label="index")
 
+            # ── Loss plot (comparable to forward_once_california.py) ──────────
+            epochs_axis = list(range(1, len(list_mse) + 1))
+            fig, ax = plt.subplots(figsize=(10, 5))
+            fig.suptitle(
+                f"Siamese Network – MSE Loss ({config['logging_params']['approach']}, "
+                f"split {j}, {i} labeled samples)",
+                fontsize=13, fontweight="bold"
+            )
+            ax.plot(epochs_axis, list_mse,
+                    color="#3a86ff", linewidth=1.8, label="Train MSE (tuples)")
+            ax.set_xlabel("Epoch", fontsize=11)
+            ax.set_ylabel("MSE Loss", fontsize=11)
+            ax.legend(fontsize=10)
+            ax.grid(True, alpha=0.3)
+            if len(list_mse) > 0:
+                ax.annotate(
+                    f"Train MSE final: {list_mse[-1]:.4f}",
+                    xy=(epochs_axis[-1], list_mse[-1]),
+                    xytext=(max(1, epochs_axis[-1] * 0.55), max(list_mse) * 0.7),
+                    fontsize=9,
+                    arrowprops=dict(arrowstyle="->", color="gray"),
+                    bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="gray", alpha=0.9),
+                )
+            plt.tight_layout()
+            fig.savefig(os.path.join(save_path, "loss_history.png"), dpi=150)
+            fig.savefig(os.path.join(save_path, "loss_history.pdf"))
+            plt.close()
+            print(f"Loss plot saved to {save_path}/loss_history.png")
+
             # Saves the model
             config['logging_params']['date'] = str(datetime.datetime.now()).split('.')[0]
             torch.save(model.state_dict(), os.path.join(save_path, "last_model.pth"))
@@ -133,6 +168,11 @@ def add_arguments():
     ap = argparse.ArgumentParser(prog='SSR', description='SSR')
     ap.add_argument('--config', '-c', dest="filename", metavar='FILE', help='path to the config file',
                     default='configs/config.yml')
+    ap.add_argument('--mode', '-m',
+                    dest="mode",
+                    choices=['backprop', 'forward_forward'],
+                    help='training mode: backprop (default) or forward_forward',
+                    default='backprop')
 
     args = ap.parse_args()
     return args

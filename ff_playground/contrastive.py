@@ -23,8 +23,8 @@ class RankedListLoss(th.nn.Module):
 
     def __init__(self, margin =2.0, boundary = 5, Tp = -0.5, Tn = -0.5):
         super(RankedListLoss, self).__init__()
-        self.margin = 35
-        self.boundary = 40
+        self.margin = margin # 35
+        self.boundary = boundary # 40
         self.Tp = Tp
         self.Tn = Tn
 

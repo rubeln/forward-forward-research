@@ -25,6 +25,7 @@ MSE-Historie ueber 100 Episoden wird als CSV, PNG und PDF gespeichert.
 
 import csv
 import os
+import pickle
 
 import numpy as np
 from sklearn.preprocessing import StandardScaler
@@ -46,8 +47,11 @@ LR_OUT       = 0.8e-2   # Delta-Lernrate (lineares Ausgangs-Neuron)
 GRAD_CLIP    = 1.0    # Max. Norm eines Gewichts-Updates (verhindert Exploding Gradients)
 MAX_EPISODES = 200
 TEST_SPLIT   = 0.20   # 20 % Testdaten
+N_LABELED    = 100    # Anzahl der genutzten Trainingssamples
+N_RUNS       = 1
 
-OUTPUT_DIR   = "results_california"
+OUTPUT_DIR      = "results_california"
+MODEL_SAVE_PATH = os.path.join(OUTPUT_DIR, "trained_models.pkl")
 
 # ──────────────────────────────────────────────────────────────────────────────
 # 2.  Datensatz laden
@@ -270,6 +274,7 @@ def save_results(mse_train, mse_test):
 # ──────────────────────────────────────────────────────────────────────────────
 
 def main():
+    global SEED
     arch_str = " -> ".join(str(s) for s in LAYER_SIZES) + " -> 1 (linear)"
     print("=" * 62)
     print("  Forward-Once Regressionsnetz  -  California Housing")
@@ -300,55 +305,81 @@ def main():
     y_train_s = (y_train - y_mean) / y_std
     y_test_s  = (y_test  - y_mean) / y_std
 
-    print(f"\n  Trainingssamples : {len(X_train)}")
+    # Auf die ersten N_LABELED Trainingssamples beschraenken
+    X_train   = X_train[:N_LABELED]
+    y_train_s = y_train_s[:N_LABELED]
+
+    print(f"\n  Trainingssamples : {len(X_train)} (begrenzt auf N_LABELED={N_LABELED})")
     print(f"  Testsamples      : {len(X_test)}")
     print(f"  Preis-Mittelwert : {y_mean:.2f} (100k$)   Preis-Std : {y_std:.2f} (100k$)")
     print()
 
-    # ── Training ──────────────────────────────────────────────────────────────
-    net = ForwardOnceRegressor()
+    # ── Training (N_RUNS Modelle) ─────────────────────────────────────────────
+    trained_models = []
     mse_train_hist = []
     mse_test_hist  = []
 
-    for ep in range(1, MAX_EPISODES + 1):
-        # Zufaellige Trainingsreihenfolge pro Episode
-        perm = rng.permutation(len(X_train))
-        for i in perm:
-            net.train_sample(X_train[i], y_train_s[i])
+    for run in range(N_RUNS):
+        run_seed = SEED + run
+        run_rng  = np.random.default_rng(run_seed)
+        original_seed = SEED
+        SEED = run_seed
+        net = ForwardOnceRegressor()
+        SEED = original_seed
 
-        # MSE auf standardisierten Zielwerten berechnen
-        preds_train = np.array([net.predict(x) for x in X_train])
-        preds_test  = np.array([net.predict(x) for x in X_test])
-        mse_tr = float(np.mean((preds_train - y_train_s) ** 2))
-        mse_te = float(np.mean((preds_test  - y_test_s)  ** 2))
-        mse_train_hist.append(mse_tr)
-        mse_test_hist.append(mse_te)
+        print(f"\nRun {run + 1}/{N_RUNS}  (seed={run_seed})")
+        run_mse_train = []
+        run_mse_test  = []
 
-        # Fortschrittsausgabe alle 50 Episoden
-        if ep == 1 or ep % 50 == 0:
-            rmse_orig = float(
-                np.sqrt(np.mean((preds_test * y_std + y_mean - y_test) ** 2))
-            )
-            print(
-                f"  Episode {ep:>3d}/{MAX_EPISODES}"
-                f"  |  Train-MSE: {mse_tr:7.4f}"
-                f"  |  Test-MSE:  {mse_te:7.4f}"
-                f"  |  Test-RMSE: {rmse_orig:.4f} (100k$)"
-            )
+        for ep in range(1, MAX_EPISODES + 1):
+            perm = run_rng.permutation(len(X_train))
+            for i in perm:
+                net.train_sample(X_train[i], y_train_s[i])
 
-    # ── Finale Metriken (Originalskala) ──────────────────────────────────────
-    final_preds_test = (
-        np.array([net.predict(x) for x in X_test]) * y_std + y_mean
-    )
-    rmse_final = float(np.sqrt(np.mean((final_preds_test - y_test) ** 2)))
-    mae_final  = float(np.mean(np.abs(final_preds_test - y_test)))
+            preds_train = np.array([net.predict(x) for x in X_train])
+            preds_test  = np.array([net.predict(x) for x in X_test])
+            mse_tr = float(np.mean((preds_train - y_train_s) ** 2))
+            mse_te = float(np.mean((preds_test  - y_test_s)  ** 2))
+            run_mse_train.append(mse_tr)
+            run_mse_test.append(mse_te)
+
+            if ep == 1 or ep % 50 == 0:
+                rmse_orig = float(
+                    np.sqrt(np.mean((preds_test * y_std + y_mean - y_test) ** 2))
+                )
+                print(
+                    f"  Episode {ep:>3d}/{MAX_EPISODES}"
+                    f"  |  Train-MSE: {mse_tr:7.4f}"
+                    f"  |  Test-MSE:  {mse_te:7.4f}"
+                    f"  |  Test-RMSE: {rmse_orig:.4f} (100k$)"
+                )
+
+        final_preds = np.array([net.predict(x) for x in X_test]) * y_std + y_mean
+        rmse_final  = float(np.sqrt(np.mean((final_preds - y_test) ** 2)))
+        mae_final   = float(np.mean(np.abs(final_preds - y_test)))
+        print(f"  => MAE: {mae_final:.4f}  RMSE: {rmse_final:.4f}")
+
+        trained_models.append(net)
+        mse_train_hist = run_mse_train  # save last run's history for the plot
+        mse_test_hist  = run_mse_test
 
     print()
     print("=" * 62)
     print("  Training abgeschlossen!")
-    print(f"  Finaler Test-RMSE (Originalskala) : {rmse_final:.4f} (100k$)")
-    print(f"  Finaler Test-MAE  (Originalskala) : {mae_final:.4f} (100k$)")
     print("=" * 62)
+
+    # ── Modell speichern ─────────────────────────────────────────────────────
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    with open(MODEL_SAVE_PATH, "wb") as f:
+        pickle.dump({
+            "models": trained_models,
+            "scaler": scaler,
+            "y_mean": float(y_mean),
+            "y_std":  float(y_std),
+            "X_test": X_test,
+            "y_test": y_test,
+        }, f)
+    print(f"\n  Modell gespeichert: {MODEL_SAVE_PATH}")
 
     # ── Ergebnisse speichern ─────────────────────────────────────────────────
     print("\nSpeichere Ergebnisse ...")
