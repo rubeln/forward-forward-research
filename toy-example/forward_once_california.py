@@ -48,7 +48,7 @@ GRAD_CLIP    = 1.0    # Max. Norm eines Gewichts-Updates (verhindert Exploding G
 MAX_EPISODES = 200
 TEST_SPLIT   = 0.20   # 20 % Testdaten
 N_LABELED    = 100    # Anzahl der genutzten Trainingssamples
-N_RUNS       = 1
+N_RUNS       = 5
 
 OUTPUT_DIR      = "results_california"
 MODEL_SAVE_PATH = os.path.join(OUTPUT_DIR, "trained_models.pkl")

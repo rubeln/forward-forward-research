@@ -7,7 +7,8 @@ Saves/
 triplets/*
 Saves/
 dataset*/
-triplets
+*/results/*
+*/triplets
 *.png
 
 
