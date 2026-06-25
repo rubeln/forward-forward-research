@@ -1,109 +1,87 @@
-# Deep Metric Learning-Based Semi-Supervised Regression With Alternate Learning
+# ff_playground usage guide
 
-This repository contains code of the paper [`Deep Metric Learning-Based Semi-Supervised Regression With Alternate Learning`](https://arxiv.org/abs/2202.11388) accepted at IEEE International Conference on Image Processing (ICIP) 2022. This work has been developed at the [Remote Sensing Image Analysis group](https://rsim.berlin/) by [Adina Zell](https://rsim.berlin/team/members/adina-zell), [Gencer Sümbül](https://www.user.tu-berlin.de/gencersumbul/) and [Begüm Demir](https://begumdemir.com/).
+This folder contains a small semi-supervised regression workflow based on the Siamese network implementation in this repository. The typical workflow is:
 
-If you use this code, please cite our paper given below:
-> A. Zell, G. Sumbul and B. Demіr, "[Deep Metric Learning-Based Semi-Supervised Regression With Alternate Learning](https://arxiv.org/abs/2202.11388)", IEEE International Conference on Image Processing (ICIP), Bordeaux, France, 2022.
+1. Prepare the dataset and pair files with createPairs.py.
+2. Train the model with main.py in the desired mode.
+3. Run predict.py to evaluate the trained model and inspect the results.
 
-```
-@article{Zell:2022,
-  author={A. {Zell} and G. {Sumbul} and B. {Demіr}},
-  journal={IEEE International Conference on Image Processing (ICIP), Bordeaux, France}, 
-  title={Deep Metric Learning-Based Semi-Supervised Regression With Alternate Learning}, 
-  year={2022}
-}
-```
+## 1. Install dependencies
 
+From the project root, install the required Python packages:
 
-![](DML_Video.mp4)
-
-
-## Requirements
-
- - Python 3.8
- - Pytorch 1.10
- 
- Libraries installation:
-```
+```bash
 pip install -r requirements.txt
 ```
 
-## Datasets
+## 2. Prepare the data
 
-We have tested the method on three different regression datasets from [UCI Machine Learning Repository](https://archive.ics.uci.edu/ml/index.php).  To create train-tests split with a different number of labeled samples and directly the labeled pairs for the training , use the script [createPairs.py](https://git.tu-berlin.de/zelladin/semi-supervised-regression/-/blob/main/createPairs.py). 
-```
-python3 createPairs.py -p "Path to csv file"
-```
+Run createPairs.py first. This script reads the CSV dataset, normalizes it, and creates the train/test/pair files used by the training and prediction scripts.
 
-## Training
-
-The script `main.py` expects a `YAML` configuration file path as a comand line argument. This file can contain the following related parameters:
-
-`dataset_params`: 
-
- - `dataset_path`: The path to folder containing the training-test splits and data
- - `num_labeled_samples`: The number of labeled samples the model should be trained with (e.g. [10,20]) 
- - `num_splits`: The number of random splits per number of labeled samples
-
-`model_params`: 
-
- - `name`: The name of the network architecture
- - `number_of_neurons`: The number of neurons for the second hidden layer
- - `in_channels`: The number of sample features
-
-`exp_params`: 
-
- - `batch_size`: Batch size used during training.
- - `epochs`: The number of epochs for the training
- - `LR`: The initial learning rate
- - `optimizer`: Name of the optimizer (e.g., "Adam")
- - `num_posneg`: The number of positives and negatives per anchor
-
-`logging_params`: 
-
- - `number`: leave empty. It is added during training and is referring to the num_splits for saving
- - `save_dir`: The folder name, where config and model weights are saved
- - `approach`: The name of the approach
- - `name`: Any additional name
- - `manual_seed`: seed for reproducibility 
- - `date`: leave empty, is added during training
-
-
-## Prediction
-To predict the final regression value for unlabeled samples run the script [predict.py](https://git.tu-berlin.de/zelladin/semi-supervised-regression/-/blob/main/predict.py). The name of the final regression value and the number of unlabeled samples needs to be adapted in the script.
-```
-python3 predict.py -p "Path to .yam file of the trained network"
+```bash
+python createPairs.py
 ```
 
+This will create folders under the dataset_double_random_different_num_labeled_multiple directory, including files such as:
 
-## Authors
+- train_labeled_norm.csv
+- train_unlabeled_norm.csv
+- test_norm.csv
+- pairs_norm.csv
+- pairs_eval_norm.csv
 
-Adina Zell (https://rsim.berlin/team/members/adina-zell)
+## 3. Train the model
 
-## License
-The code in this repository to facilitate the use of the `DML-S2R` is licensed under the **MIT License**:
+You can then run main.py in different training modes.
 
-```
-MIT License
+### Backprop mode
 
-Copyright (c) 2022 The Authors of The Paper, "Deep Metric Learning-Based Semi-Supervised Regression With Alternate Learning"
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+```bash
+python main.py --mode backprop
 ```
 
+### Forward-forward mode
+
+```bash
+python main.py --mode forward_forward
+```
+
+The training script will:
+
+- load the dataset splits created in step 2,
+- train the model for the configured number of epochs,
+- save the best and last model weights under the corresponding folder in Saves,
+- write loss history and training artifacts to the same save directory,
+- create a training plot at loss_history.png that you can open to inspect the learning curve.
+
+## 4. Generate predictions and inspect results
+
+After training, run predict.py to load the saved model and produce predictions.
+
+```bash
+python predict.py --mode backprop
+```
+
+For forward-forward training, use the same command with the matching config and the forward-forward mode:
+
+```bash
+python predict.py --mode forward_forward
+```
+
+The prediction script will:
+
+- load the saved model from the provided parameters file,
+- run inference on the test data,
+- compute evaluation metrics,
+- save predictions and metrics to the Saves/results/100 directory.
+
+You can inspect the generated output files:
+
+- metrics.csv or metrics_ff.csv
+- predictions.csv or predictions_ff.csv
+
+## 5. Notes
+
+- The default config and save paths in the scripts are examples. If you train in a different folder, pass the correct path with --config.
+- If you want to try different numbers of labeled samples, update the configuration in configs/config.yml before running the training step.
+- The workflow is designed to be run from the ff_playground directory.
