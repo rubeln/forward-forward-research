@@ -47,7 +47,7 @@ LR_OUT       = 0.8e-2   # Delta-Lernrate (lineares Ausgangs-Neuron)
 GRAD_CLIP    = 1.0    # Max. Norm eines Gewichts-Updates (verhindert Exploding Gradients)
 MAX_EPISODES = 200
 TEST_SPLIT   = 0.20   # 20 % Testdaten
-N_LABELED    = 100    # Anzahl der genutzten Trainingssamples
+N_LABELED    = 10000    # Anzahl der genutzten Trainingssamples
 N_RUNS       = 5
 
 OUTPUT_DIR      = "results_california"
@@ -306,10 +306,10 @@ def main():
     y_test_s  = (y_test  - y_mean) / y_std
 
     # Auf die ersten N_LABELED Trainingssamples beschraenken
-    X_train   = X_train[:N_LABELED]
-    y_train_s = y_train_s[:N_LABELED]
+    X_train   = X_train[:]
+    y_train_s = y_train_s[:]
 
-    print(f"\n  Trainingssamples : {len(X_train)} (begrenzt auf N_LABELED={N_LABELED})")
+    print(f"\n  Trainingssamples : {len(X_train)} (begrenzt auf N_LABELED=)")
     print(f"  Testsamples      : {len(X_test)}")
     print(f"  Preis-Mittelwert : {y_mean:.2f} (100k$)   Preis-Std : {y_std:.2f} (100k$)")
     print()

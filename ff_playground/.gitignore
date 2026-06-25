@@ -1,13 +1,12 @@
 /dataset/UTKFACEBOTH/UTKFace/
 __pycache__/
 Save/
-Saves/
+Saves/Superconductivity/*
+dataset_double_random_different_num_labeled_multiple
 .idea/
 .venv/
 triplets/*
-Saves/
-dataset*/
-triplets
+!triplets/.gitkeep
 *.png
 
 

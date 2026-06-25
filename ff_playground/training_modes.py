@@ -179,7 +179,7 @@ def train_triplet(dataloader, model, optimizer, device, posneg = 5):
     size = len(dataloader.dataset)
 
     import contrastive
-    loss_func_triplet = contrastive.RankedListLoss(margin=0.001, boundary=0.1)
+    loss_func_triplet = contrastive.RankedListLoss(margin=0.1, boundary=0.3)
     rankedlistloss = 0
     list_indices = []
     list_positives = []
