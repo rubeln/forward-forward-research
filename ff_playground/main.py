@@ -106,7 +106,8 @@ def main(args):
                 loss_mse = train(train_dataloader_tuples, model, optimizer, device, mode=args.mode,
                                  lr_fo=lr_fo, lr_out=lr_out)
                 loss_triplet, df = train_triplet(train_dataloader_triplet, model, optimizer, device,
-                                                 config['exp_params']["num_posneg"])
+                                                 config['exp_params']["num_posneg"], mode=args.mode,
+                                                 lr_fo=lr_fo, lr_out=lr_out)
                 model.eval()
                 loss_val = validate(val_dataloader, model, device)
 
