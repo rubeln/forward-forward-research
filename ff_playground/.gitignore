@@ -1,8 +1,7 @@
 /dataset/UTKFACEBOTH/UTKFace/
 __pycache__/
-Save/
-Saves/Superconductivity/*
-dataset_double_random_different_num_labeled_multiple
+*/Saves/
+src/dataset_double_random_different_num_labeled_multiple
 .idea/
 .venv/
 triplets/*

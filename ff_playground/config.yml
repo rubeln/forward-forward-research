@@ -2,7 +2,7 @@
 
 dataset_params:
   dataset_path: "dataset_double_random_different_num_labeled_multiple"
-  original_dataset_path: "dataset/california_housing.csv"
+  original_dataset_path: "fetch_california_housing"
   num_labeled_samples: [50]
   num_splits: 1
 

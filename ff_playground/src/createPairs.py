@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
+from utils.datasets import load_raw_dataset
+
 np.set_printoptions(precision=3, suppress=True)
 import random
 # Make numpy printouts easier to read.
@@ -51,10 +53,7 @@ def createLabeledPairs(X_train):
 
 def main(args):
     ## read and scale data and save for training
-    path_data_labeled = args.filename
-    data_labeled = pd.read_csv(path_data_labeled,
-                               na_values='?', comment='\t',
-                               sep=',', header=0)
+    data_labeled = load_raw_dataset(args.filename)
 
     columns = data_labeled.columns
     columnscale = columns[:-1]
@@ -120,8 +119,10 @@ def main(args):
 
 def add_arguments():
     ap = argparse.ArgumentParser(prog='SSR', description='SSR')
-    ap.add_argument('--csv_path', '-p', dest="filename", metavar='FILE', help='path to the csv file',
-                    default="dataset/california_housing.csv")
+    ap.add_argument('--csv_path', '-p', dest="filename", metavar='FILE',
+                    help="path to a csv file, or 'fetch_california_housing' to load the "
+                         "California Housing dataset via sklearn instead of a CSV",
+                    default="fetch_california_housing")
 
     args = ap.parse_args()
     return args

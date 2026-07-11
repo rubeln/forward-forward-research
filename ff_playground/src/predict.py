@@ -8,11 +8,12 @@ import yaml
 from sklearn.preprocessing import MinMaxScaler
 
 import networkmodel
+from utils.datasets import load_raw_dataset
 
 
 def get_target_scale(original_dataset_path):
     """Refit MinMaxScaler on original dataset to recover target min/max for denormalization."""
-    data = pd.read_csv(original_dataset_path, na_values='?', comment='\t', sep=',', header=0)
+    data = load_raw_dataset(original_dataset_path)
     scaler = MinMaxScaler()
     scaler.fit(data.values)
     target_min = scaler.data_min_[-1]
@@ -171,56 +172,102 @@ def main(args):
         return mae, rsme, df_predictions
 
 
-def add_arguments(path='Saves/Superconductivity/20/0/parameters.yaml'):
+## main.py now trains both modes automatically into separate directories
+## (Saves/<approach>/<mode>/<num_labeled>/<split>/), so predict.py evaluates both of
+## them in one run instead of taking a --mode command line argument.
+MODES = ['backprop', 'forward_forward']
+
+
+def add_arguments():
     ap = argparse.ArgumentParser(prog='Beta VAE', description='Beta VAE')
-    ap.add_argument('--config', '-c',
-                    dest="filename",
-                    metavar='FILE',
-                    help='path to the config file',
-                    default=path)
-    ap.add_argument('--mode', '-m',
-                    dest="mode",
-                    choices=['backprop', 'forward_forward'],
-                    help='training mode used to produce the model (backprop or forward_forward)',
-                    default='backprop')
+    ap.add_argument('--save_dir', dest="save_dir", metavar='DIR',
+                    help='root directory used for saving models (matches logging_params.save_dir)',
+                    default='Saves/')
+    ap.add_argument('--approach', dest="approach", metavar='NAME',
+                    help='approach name used for saving models (matches logging_params.approach)',
+                    default='Superconductivity')
+    ap.add_argument('--num_labeled', dest="num_labeled", metavar='N',
+                    help='number of labeled samples used for training',
+                    default='50')
+    ap.add_argument('--split', dest="split", metavar='N',
+                    help='dataset split index used for training',
+                    default='0')
 
     args = ap.parse_args()
     return args
 
 
+class _RunArgs:
+    """Small holder so main() can be called the same way as before, with just a filename."""
+
+    def __init__(self, filename):
+        self.filename = filename
+
+
 if __name__ == '__main__':
-    args = add_arguments('Saves/Superconductivity/50/0/parameters.yaml')
-    list_mae = []
-    list_rsme = []
-    all_predictions = []
+    cli_args = add_arguments()
 
-    # Select output filenames based on training mode
-    suffix = '_ff' if args.mode == 'forward_forward' else ''
-    metrics_filename = f'metrics{suffix}.csv'
-    predictions_filename = f'predictions{suffix}.csv'
+    results_dir = os.path.join("Saves", "results_comparison", cli_args.approach,
+                               cli_args.num_labeled, cli_args.split)
+    os.makedirs(results_dir, exist_ok=True)
 
-    for i in range(5):
-        path = args.filename
-        # path = "Saves/Approach3_representive_set_exp/100cluster/parameters.yaml"
-        mae, rmse, predictions_df = main(args)
-        if np.isnan(mae):
-            print(f"Run {i} skipped: no valid predictions.")
+    summary_rows = []
+
+    for mode in MODES:
+        config_path = os.path.join(cli_args.save_dir, cli_args.approach, mode,
+                                   cli_args.num_labeled, cli_args.split, "parameters.yaml")
+        if not os.path.exists(config_path):
+            print(f"[{mode}] Skipped: no trained model found at {config_path}")
             continue
-        list_mae.append(mae)
-        list_rsme.append(rmse)
-        
-        # Add run index to predictions dataframe
-        predictions_df['run'] = i
-        all_predictions.append(predictions_df)
 
-    # Save individual run metrics
-    df = pd.DataFrame(list(zip(list_mae, list_rsme)),
-                      columns=['MAE', 'MSE'])
-    df.to_csv(os.path.join("Saves/results/100/", metrics_filename), index=True, index_label="index")
-    print(f"Metrics saved to Saves/results/100/{metrics_filename}")
+        run_args = _RunArgs(config_path)
 
-    # Save all predictions combined (only if file doesn't exist)
-    predictions_path = os.path.join("Saves/results/100/", predictions_filename)
-    predictions_combined = pd.concat(all_predictions, ignore_index=True)
-    predictions_combined.to_csv(predictions_path, index=True, index_label="index")
-    print(f"Predictions saved to {predictions_path}")
+        list_mae = []
+        list_rsme = []
+        all_predictions = []
+
+        for i in range(5):
+            mae, rmse, predictions_df = main(run_args)
+            if np.isnan(mae):
+                print(f"[{mode}] Run {i} skipped: no valid predictions.")
+                continue
+            list_mae.append(mae)
+            list_rsme.append(rmse)
+
+            # Add run index to predictions dataframe
+            predictions_df['run'] = i
+            all_predictions.append(predictions_df)
+
+        if len(list_mae) == 0:
+            print(f"[{mode}] All 5 runs failed (model produced NaN/Inf predictions). "
+                 f"Saving empty result files so the failure is visible instead of silently skipping.")
+            metrics_path = os.path.join(results_dir, f'metrics_{mode}.csv')
+            pd.DataFrame(columns=['MAE', 'MSE']).to_csv(metrics_path, index=True, index_label="index")
+
+            predictions_path = os.path.join(results_dir, f'predictions_{mode}.csv')
+            pd.DataFrame(columns=['real', 'predicted', 'error', 'run']).to_csv(
+                predictions_path, index=True, index_label="index")
+
+            summary_rows.append({'mode': mode, 'MAE_mean': float('nan'), 'MSE_mean': float('nan')})
+            continue
+
+        # Save individual run metrics
+        df = pd.DataFrame(list(zip(list_mae, list_rsme)), columns=['MAE', 'MSE'])
+        metrics_path = os.path.join(results_dir, f'metrics_{mode}.csv')
+        df.to_csv(metrics_path, index=True, index_label="index")
+        print(f"[{mode}] Metrics saved to {metrics_path}")
+
+        # Save all predictions combined
+        predictions_combined = pd.concat(all_predictions, ignore_index=True)
+        predictions_path = os.path.join(results_dir, f'predictions_{mode}.csv')
+        predictions_combined.to_csv(predictions_path, index=True, index_label="index")
+        print(f"[{mode}] Predictions saved to {predictions_path}")
+
+        summary_rows.append({'mode': mode, 'MAE_mean': df['MAE'].mean(), 'MSE_mean': df['MSE'].mean()})
+
+    if summary_rows:
+        summary_df = pd.DataFrame(summary_rows)
+        summary_path = os.path.join(results_dir, 'comparison_summary.csv')
+        summary_df.to_csv(summary_path, index=False)
+        print(f"Comparison summary saved to {summary_path}")
+        print(summary_df)

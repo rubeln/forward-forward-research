@@ -1,12 +1,7 @@
 import pandas as pd
-import torch
 import torch as th
 
-print(torch.__version__)
-
-
-
-import torch
+from utils import contrastive
 
 
 def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3, lr_out=0.8e-2, grad_clip=1.0):
@@ -23,6 +18,7 @@ def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3
         delta = delta * scale
         W.data -= lr_fo * (delta.T @ h_in) / h_in.shape[0]
         b.data -= lr_fo * delta.mean(dim=0)
+
 
     img0 = img0.to(device).float()
     img1 = img1.to(device).float()
@@ -64,32 +60,32 @@ def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3
 
 
 def validate(dataloader, model, device):
-    """ Validation of the current state of the neural network
+    """Validation of the current state of the neural network.
 
-            Args:
-                dataloader: current state of the neural network.
-                model: number of positives and negatives samples per anchor.
-                device: cuda or cpu
-            Returns:
-                float: MSE Loss
-             """
-    size = len(dataloader.dataset)
+    Args:
+        dataloader: validation dataloader.
+        model: current state of the neural network.
+        device: cuda or cpu
 
+    Returns:
+        float: MSE Loss
+    """
     loss_func_mse = th.nn.MSELoss(reduction="mean")
     mse = 0
-    with torch.no_grad():
+    with th.no_grad():
         for i, data in enumerate(dataloader, 0):
             img0, img1, label = data
             img0, img1, label = img0.to(device), img1.to(device), label.to(device)
             output = model(img0, img1)
-            loss = loss_func_mse(output.float(), torch.unsqueeze(label, dim=1).float())
+            loss = loss_func_mse(output.float(), th.unsqueeze(label, dim=1).float())
             mse += loss.item()
 
     print(f"MSE Loss Evaluation: {mse}")
     return mse
 
+
 def train_forward_forward(dataloader, model, device, lr_fo=0.8e-3, lr_out=0.8e-2, grad_clip=1.0):
-    """ Training function for tuples using the Forward-Forward algorithm (no backpropagation)."""
+    """Training function for tuples using the Forward-Forward algorithm (no backpropagation)."""
 
     mse = 0
 
@@ -103,25 +99,24 @@ def train_forward_forward(dataloader, model, device, lr_fo=0.8e-3, lr_out=0.8e-2
 
 
 def train(dataloader, model, optimizer, device, mode='backprop', lr_fo=0.8e-3, lr_out=0.8e-2, grad_clip=1.0):
-    """ Training function for tuples
+    """Training function for tuples.
 
-                Args:
-                    dataloader: current state of the neural network.
-                    model: number of positives and negatives samples per anchor.
-                    optimizer: selected optimizer (unused when mode='forward_forward').
-                    device: cuda or cpu
-                    mode: 'backprop' (default) or 'forward_forward'
-                    lr_fo: learning rate for hidden-layer goodness updates (Forward-Forward only).
-                    lr_out: learning rate for output-layer delta updates (Forward-Forward only).
-                    grad_clip: max per-sample gradient norm for clipping (Forward-Forward only).
-                Returns:
-                    float: MSE Loss
-                 """
+    Args:
+        dataloader: training dataloader.
+        model: current state of the neural network.
+        optimizer: selected optimizer (unused when mode='forward_forward').
+        device: cuda or cpu
+        mode: 'backprop' (default) or 'forward_forward'
+        lr_fo: learning rate for hidden-layer goodness updates (Forward-Forward only).
+        lr_out: learning rate for output-layer delta updates (Forward-Forward only).
+        grad_clip: max per-sample gradient norm for clipping (Forward-Forward only).
+
+    Returns:
+        float: MSE Loss
+    """
     if mode == 'forward_forward':
         return train_forward_forward(dataloader, model, device,
                                      lr_fo=lr_fo, lr_out=lr_out, grad_clip=grad_clip)
-
-    size = len(dataloader.dataset)
 
     loss_func_mse = th.nn.MSELoss(reduction="mean")
     mse = 0
@@ -131,13 +126,14 @@ def train(dataloader, model, optimizer, device, mode='backprop', lr_fo=0.8e-3, l
         img0, img1, label = img0.to(device), img1.to(device), label.to(device)
         optimizer.zero_grad()
         output = model(img0, img1)
-        loss = loss_func_mse(output.float(), torch.unsqueeze(label, dim=1).float())
+        loss = loss_func_mse(output.float(), th.unsqueeze(label, dim=1).float())
         loss.backward()
         optimizer.step()
         mse += loss.item()
 
     print(f"MSE Loss: {mse}")
     return mse
+
 
 def train_triplet(dataloader, model, optimizer, device, posneg=5, mode='backprop',
                   lr_fo=0.8e-3, lr_out=0.8e-2, grad_clip=1.0):
@@ -147,9 +143,6 @@ def train_triplet(dataloader, model, optimizer, device, posneg=5, mode='backprop
     When mode='forward_forward', it uses the same forward-forward update rule as the tuple step,
     treating positive pairs as targets 0 and negative pairs as targets 1.
     """
-    size = len(dataloader.dataset)
-
-    import contrastive
     loss_func_triplet = contrastive.RankedListLoss(margin=0.1, boundary=0.3)
     rankedlistloss = 0
     list_indices = []
