@@ -120,8 +120,10 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(prog='SSR', description='SSR')
     ap.add_argument('--csv_path', '-p', dest="filename", metavar='FILE',
-                    help="path to a csv file, or 'fetch_california_housing' to load the "
-                         "California Housing dataset via sklearn instead of a CSV",
+                    help="path to a csv file, or one of the built-in dataset keys "
+                         "('fetch_california_housing', 'diabetes', 'superconductivity', "
+                         "'concrete', 'airfoil', 'wine_quality', 'bike_sharing', 'auto_mpg') "
+                         "to load that dataset via sklearn/UCI instead of a CSV",
                     default="fetch_california_housing")
 
     args = ap.parse_args()

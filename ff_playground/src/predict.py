@@ -8,7 +8,7 @@ import yaml
 from sklearn.preprocessing import MinMaxScaler
 
 import networkmodel
-from utils.datasets import load_raw_dataset
+from utils.datasets import get_approach_name, load_raw_dataset
 
 
 def get_target_scale(original_dataset_path):
@@ -117,7 +117,7 @@ def main(args):
         except yaml.YAMLError as exc:
             print(exc)
 
-        load_path = os.path.join(config['logging_params']['save_dir'], config['logging_params']['approach'],
+        load_path = os.path.join(config['logging_params']['save_dir'], "results", config['logging_params']['approach'],
                                  str(config['logging_params']['name']), "last_model.pth")
 
         model = loadModel(load_path, **config['model_params'])
@@ -173,19 +173,23 @@ def main(args):
 
 
 ## main.py now trains both modes automatically into separate directories
-## (Saves/<approach>/<mode>/<num_labeled>/<split>/), so predict.py evaluates both of
+## (Saves/results/<approach>/<mode>/<num_labeled>/<split>/), so predict.py evaluates both of
 ## them in one run instead of taking a --mode command line argument.
 MODES = ['backprop', 'forward_forward']
 
 
 def add_arguments():
     ap = argparse.ArgumentParser(prog='Beta VAE', description='Beta VAE')
+    ap.add_argument('--config', '-c', dest="config", metavar='FILE',
+                    help='path to the config file, used to derive --approach when it is not given',
+                    default='../config.yml')
     ap.add_argument('--save_dir', dest="save_dir", metavar='DIR',
                     help='root directory used for saving models (matches logging_params.save_dir)',
                     default='Saves/')
     ap.add_argument('--approach', dest="approach", metavar='NAME',
-                    help='approach name used for saving models (matches logging_params.approach)',
-                    default='Superconductivity')
+                    help='approach name used for saving models (matches logging_params.approach); '
+                         'defaults to the dataset set in dataset_params.original_dataset_path in --config',
+                    default=None)
     ap.add_argument('--num_labeled', dest="num_labeled", metavar='N',
                     help='number of labeled samples used for training',
                     default='50')
@@ -194,6 +198,10 @@ def add_arguments():
                     default='0')
 
     args = ap.parse_args()
+    if args.approach is None:
+        with open(args.config, 'r') as file:
+            config = yaml.safe_load(file)
+        args.approach = get_approach_name(config['dataset_params']['original_dataset_path'])
     return args
 
 
@@ -214,7 +222,7 @@ if __name__ == '__main__':
     summary_rows = []
 
     for mode in MODES:
-        config_path = os.path.join(cli_args.save_dir, cli_args.approach, mode,
+        config_path = os.path.join(cli_args.save_dir, "results", cli_args.approach, mode,
                                    cli_args.num_labeled, cli_args.split, "parameters.yaml")
         if not os.path.exists(config_path):
             print(f"[{mode}] Skipped: no trained model found at {config_path}")

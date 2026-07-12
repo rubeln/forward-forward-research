@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 from networkmodel import *
 from training_modes import *
 from torch.utils.data import DataLoader
+from utils.datasets import get_approach_name
 
 
 def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
@@ -56,8 +57,9 @@ def train_one_mode(mode, i, j, config):
     mode-specific directory. Returns the per-epoch loss histories for comparison plots.
     """
 
-    ## save path is now split by mode so backprop and forward_forward models never collide
-    save_path = os.path.join(config['logging_params']['save_dir'], config['logging_params']['approach'],
+    ## save path is now split by mode so backprop and forward_forward models never collide;
+    ## nested under a "results" folder, mirroring predict.py's Saves/results_comparison/ layout
+    save_path = os.path.join(config['logging_params']['save_dir'], "results", config['logging_params']['approach'],
                              mode, str(i), str(j))
     if not os.path.exists(save_path):
         os.makedirs(save_path)
@@ -173,7 +175,7 @@ def plot_mode_comparison(histories, config, i, j):
     """Plot MSE loss, triplet loss and MSE evaluation for all trained modes on one figure
     so the modes can be compared directly.
     """
-    comparison_path = os.path.join(config['logging_params']['save_dir'], config['logging_params']['approach'],
+    comparison_path = os.path.join(config['logging_params']['save_dir'], "results", config['logging_params']['approach'],
                                    "comparison", str(i), str(j))
     if not os.path.exists(comparison_path):
         os.makedirs(comparison_path)
@@ -221,6 +223,10 @@ def main(args):
         except yaml.YAMLError as exc:
             print(exc)
 
+    # Derive the "Saves/<approach>/..." directory name from the dataset in use instead of
+    # relying on a manually kept-in-sync logging_params.approach value in config.yml.
+    config["logging_params"]["approach"] = get_approach_name(config["dataset_params"]["original_dataset_path"])
+
     for i in config["dataset_params"]["num_labeled_samples"]:
         for j in range(config["dataset_params"]["num_splits"]):
 
@@ -229,6 +235,12 @@ def main(args):
             # Use the base path from the original config to avoid cumulative path building
             base_dataset_path = "dataset_double_random_different_num_labeled_multiple"
             config["dataset_params"]["dataset_path"] = os.path.join(base_dataset_path, str(i), str(j))
+
+            # Number of input features varies by dataset, so it is read from the prepared
+            # data instead of relying on a hand-set model_params.in_channels in config.yml.
+            train_labeled_path = os.path.join(config["dataset_params"]["dataset_path"], "train_labeled_norm.csv")
+            columns = pd.read_csv(train_labeled_path, nrows=0).columns
+            config["model_params"]["in_channels"] = len(columns) - 2  # minus "index" and target columns
 
             ## train with backpropagation first, then with the forward-forward algorithm,
             ## each saved into its own directory so the resulting models stay distinct.
