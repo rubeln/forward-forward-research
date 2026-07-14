@@ -16,3 +16,4 @@ geopandas>=1.1,<2.0
 tifffile>=2025.6.11,<2026.0
 opencv-python>=4.12,<5.0
 xlrd>=2.0,<3.0
+ucimlrepo>=0.0.7,<1.0

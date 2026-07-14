@@ -68,7 +68,7 @@ def main(args):
     data_labeled[columns] = min_max_scaler.fit_transform(data_labeled[columns])
 
     ### i: number of labeled samples, j: number of random splits oer number of labeled samples
-    for i in [5,10,20,50,100]:
+    for i in [5,10,20,50, 100,200]:
         for j in range(5):
             start_path = "dataset_double_random_different_num_labeled_multiple"
             directory_name = "{}".format(i)

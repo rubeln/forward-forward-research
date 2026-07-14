@@ -3,10 +3,11 @@
 dataset_params:
   dataset_path: "dataset_double_random_different_num_labeled_multiple"
   # Any of the built-in dataset keys (fetch_california_housing, diabetes,
-  # superconductivity, concrete, airfoil, wine_quality, bike_sharing, auto_mpg) or a
-  # path to a CSV file. Passed straight through to createPairs.py's --csv_path default.
+  # superconductivity, concrete, airfoil, wine_quality, bike_sharing, auto_mpg,
+  # appliances_energy, machine_tool_wear) or a path to a CSV file. Passed straight
+  # through to createPairs.py's --csv_path default.
   original_dataset_path: "fetch_california_housing"
-  num_labeled_samples: [50]
+  num_labeled_samples: [200]
   num_splits: 1
 
 model_params:
@@ -15,7 +16,7 @@ model_params:
 
 exp_params:
   batch_size: 16
-  epochs: 20
+  epochs: 5
   LR: 0.001
   optimizer: "adam"
   num_posneg: 5

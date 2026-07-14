@@ -48,7 +48,7 @@ def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
 
 
 ## Every configuration is now trained once per mode so the two algorithms can be compared directly.
-MODES = ['backprop', 'forward_forward']
+MODES = ['backprop']
 
 
 def train_one_mode(mode, i, j, config):

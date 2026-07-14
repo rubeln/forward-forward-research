@@ -14,6 +14,8 @@ AIRFOIL = "airfoil"
 WINE_QUALITY = "wine_quality"
 BIKE_SHARING = "bike_sharing"
 AUTO_MPG = "auto_mpg"
+APPLIANCES_ENERGY = "appliances_energy"
+MACHINE_TOOL_WEAR = "machine_tool_wear"
 
 # Display names used for the "Saves/<approach>/..." directories, matching the dataset
 # names used in regression_datasets/forward_once_regression_multiple_optimized_LR.py.
@@ -26,6 +28,8 @@ APPROACH_NAMES = {
     WINE_QUALITY: "Wine_Quality",
     BIKE_SHARING: "Bike_Sharing",
     AUTO_MPG: "Auto_MPG",
+    APPLIANCES_ENERGY: "Appliances_Energy",
+    MACHINE_TOOL_WEAR: "Machine_Tool_Wear",
 }
 
 SEED = 42
@@ -144,6 +148,25 @@ def _load_auto_mpg():
         return _synth(392, 7)
 
 
+def _load_appliances_energy():
+    """27 features | target: Appliances (energy use, in Wh)."""
+    try:
+        from ucimlrepo import fetch_ucirepo
+        dataset = fetch_ucirepo(id=374)
+        X = dataset.data.features.drop(columns=["date"], errors="ignore")
+        y = dataset.data.targets
+        return pd.concat([X, y], axis=1).rename(columns={"Appliances": "target"})
+    except Exception as e:
+        print(f"  Appliances Energy Prediction: falling back to synthetic data ({e})")
+        return _synth(19735, 27)
+
+
+def _load_machine_tool_wear():
+    """153 features | target: Vb (tool flank wear, in mm)."""
+    path = os.path.join(os.path.dirname(__file__), "..", "datasets_csv", "machine_tool_wear.csv")
+    return pd.read_csv(path).rename(columns={"Vb": "target"})
+
+
 _LOADERS = {
     FETCH_CALIFORNIA_HOUSING: _load_california_housing,
     DIABETES: _load_diabetes,
@@ -153,6 +176,8 @@ _LOADERS = {
     WINE_QUALITY: _load_wine_quality,
     BIKE_SHARING: _load_bike_sharing,
     AUTO_MPG: _load_auto_mpg,
+    APPLIANCES_ENERGY: _load_appliances_energy,
+    MACHINE_TOOL_WEAR: _load_machine_tool_wear,
 }
 
 
@@ -160,10 +185,12 @@ def load_raw_dataset(source):
     """Load a labeled regression dataset as a DataFrame with the target as the last column.
 
     If `source` is one of the known dataset keys (FETCH_CALIFORNIA_HOUSING, DIABETES,
-    SUPERCONDUCTIVITY, CONCRETE, AIRFOIL, WINE_QUALITY, BIKE_SHARING, AUTO_MPG), it is
-    fetched via sklearn or downloaded from the UCI Machine Learning Repository (falling
-    back to synthetic data if the download fails), matching the loaders in
+    SUPERCONDUCTIVITY, CONCRETE, AIRFOIL, WINE_QUALITY, BIKE_SHARING, AUTO_MPG,
+    APPLIANCES_ENERGY), it is fetched via sklearn, downloaded from the UCI Machine
+    Learning Repository, or fetched via `ucimlrepo` (falling back to synthetic data if
+    the download fails), matching the loaders in
     regression_datasets/forward_once_regression_multiple_optimized_LR.py.
+    MACHINE_TOOL_WEAR loads the local `datasets_csv/machine_tool_wear.csv` file.
 
     Any other value of `source` is treated as a path to a CSV file and read the same way
     the pipeline always has (last column is the target).
