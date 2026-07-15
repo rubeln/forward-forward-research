@@ -7,8 +7,8 @@ import torch as th
 import yaml
 from sklearn.preprocessing import MinMaxScaler
 
-import networkmodel
-from utils.datasets import get_approach_name, load_raw_dataset
+from utils import networkmodel
+from utils.datasets import get_approach_name, get_output_names, load_raw_dataset
 
 
 def get_target_scale(original_dataset_path):
@@ -188,20 +188,18 @@ def add_arguments():
                     default='Saves/')
     ap.add_argument('--approach', dest="approach", metavar='NAME',
                     help='approach name used for saving models (matches logging_params.approach); '
-                         'defaults to the dataset set in dataset_params.original_dataset_path in --config',
+                         'defaults to the dataset set in dataset_params.original_dataset_path in --config. '
+                         'For multi-output datasets (e.g. energy_efficiency) all outputs are evaluated '
+                         'automatically (one approach per output) when this is left unset.',
                     default=None)
     ap.add_argument('--num_labeled', dest="num_labeled", metavar='N',
                     help='number of labeled samples used for training',
-                    default='50')
+                    default='100')
     ap.add_argument('--split', dest="split", metavar='N',
                     help='dataset split index used for training',
                     default='0')
 
     args = ap.parse_args()
-    if args.approach is None:
-        with open(args.config, 'r') as file:
-            config = yaml.safe_load(file)
-        args.approach = get_approach_name(config['dataset_params']['original_dataset_path'])
     return args
 
 
@@ -215,67 +213,79 @@ class _RunArgs:
 if __name__ == '__main__':
     cli_args = add_arguments()
 
-    results_dir = os.path.join("Saves", "results_comparison", cli_args.approach,
-                               cli_args.num_labeled, cli_args.split)
-    os.makedirs(results_dir, exist_ok=True)
+    # If --approach was given explicitly, evaluate just that one approach (old behavior).
+    # Otherwise derive it from --config's dataset_params.original_dataset_path, looping over
+    # every output for multi-output datasets the same way main.py trains them.
+    if cli_args.approach is not None:
+        approaches = [cli_args.approach]
+    else:
+        with open(cli_args.config, 'r') as file:
+            base_config = yaml.safe_load(file)
+        source = base_config['dataset_params']['original_dataset_path']
+        approaches = [get_approach_name(source, output_name) for output_name in get_output_names(source)]
 
-    summary_rows = []
+    for approach in approaches:
+        results_dir = os.path.join("Saves", "results_comparison", approach,
+                                   cli_args.num_labeled, cli_args.split)
+        os.makedirs(results_dir, exist_ok=True)
 
-    for mode in MODES:
-        config_path = os.path.join(cli_args.save_dir, "results", cli_args.approach, mode,
-                                   cli_args.num_labeled, cli_args.split, "parameters.yaml")
-        if not os.path.exists(config_path):
-            print(f"[{mode}] Skipped: no trained model found at {config_path}")
-            continue
+        summary_rows = []
 
-        run_args = _RunArgs(config_path)
-
-        list_mae = []
-        list_rsme = []
-        all_predictions = []
-
-        for i in range(5):
-            mae, rmse, predictions_df = main(run_args)
-            if np.isnan(mae):
-                print(f"[{mode}] Run {i} skipped: no valid predictions.")
+        for mode in MODES:
+            config_path = os.path.join(cli_args.save_dir, "results", approach, mode,
+                                       cli_args.num_labeled, cli_args.split, "parameters.yaml")
+            if not os.path.exists(config_path):
+                print(f"[{mode}] Skipped: no trained model found at {config_path}")
                 continue
-            list_mae.append(mae)
-            list_rsme.append(rmse)
 
-            # Add run index to predictions dataframe
-            predictions_df['run'] = i
-            all_predictions.append(predictions_df)
+            run_args = _RunArgs(config_path)
 
-        if len(list_mae) == 0:
-            print(f"[{mode}] All 5 runs failed (model produced NaN/Inf predictions). "
-                 f"Saving empty result files so the failure is visible instead of silently skipping.")
+            list_mae = []
+            list_rsme = []
+            all_predictions = []
+
+            for i in range(5):
+                mae, rmse, predictions_df = main(run_args)
+                if np.isnan(mae):
+                    print(f"[{mode}] Run {i} skipped: no valid predictions.")
+                    continue
+                list_mae.append(mae)
+                list_rsme.append(rmse)
+
+                # Add run index to predictions dataframe
+                predictions_df['run'] = i
+                all_predictions.append(predictions_df)
+
+            if len(list_mae) == 0:
+                print(f"[{mode}] All 5 runs failed (model produced NaN/Inf predictions). "
+                     f"Saving empty result files so the failure is visible instead of silently skipping.")
+                metrics_path = os.path.join(results_dir, f'metrics_{mode}.csv')
+                pd.DataFrame(columns=['MAE', 'MSE']).to_csv(metrics_path, index=True, index_label="index")
+
+                predictions_path = os.path.join(results_dir, f'predictions_{mode}.csv')
+                pd.DataFrame(columns=['real', 'predicted', 'error', 'run']).to_csv(
+                    predictions_path, index=True, index_label="index")
+
+                summary_rows.append({'mode': mode, 'MAE_mean': float('nan'), 'MSE_mean': float('nan')})
+                continue
+
+            # Save individual run metrics
+            df = pd.DataFrame(list(zip(list_mae, list_rsme)), columns=['MAE', 'MSE'])
             metrics_path = os.path.join(results_dir, f'metrics_{mode}.csv')
-            pd.DataFrame(columns=['MAE', 'MSE']).to_csv(metrics_path, index=True, index_label="index")
+            df.to_csv(metrics_path, index=True, index_label="index")
+            print(f"[{mode}] Metrics saved to {metrics_path}")
 
+            # Save all predictions combined
+            predictions_combined = pd.concat(all_predictions, ignore_index=True)
             predictions_path = os.path.join(results_dir, f'predictions_{mode}.csv')
-            pd.DataFrame(columns=['real', 'predicted', 'error', 'run']).to_csv(
-                predictions_path, index=True, index_label="index")
+            predictions_combined.to_csv(predictions_path, index=True, index_label="index")
+            print(f"[{mode}] Predictions saved to {predictions_path}")
 
-            summary_rows.append({'mode': mode, 'MAE_mean': float('nan'), 'MSE_mean': float('nan')})
-            continue
+            summary_rows.append({'mode': mode, 'MAE_mean': df['MAE'].mean(), 'MSE_mean': df['MSE'].mean()})
 
-        # Save individual run metrics
-        df = pd.DataFrame(list(zip(list_mae, list_rsme)), columns=['MAE', 'MSE'])
-        metrics_path = os.path.join(results_dir, f'metrics_{mode}.csv')
-        df.to_csv(metrics_path, index=True, index_label="index")
-        print(f"[{mode}] Metrics saved to {metrics_path}")
-
-        # Save all predictions combined
-        predictions_combined = pd.concat(all_predictions, ignore_index=True)
-        predictions_path = os.path.join(results_dir, f'predictions_{mode}.csv')
-        predictions_combined.to_csv(predictions_path, index=True, index_label="index")
-        print(f"[{mode}] Predictions saved to {predictions_path}")
-
-        summary_rows.append({'mode': mode, 'MAE_mean': df['MAE'].mean(), 'MSE_mean': df['MSE'].mean()})
-
-    if summary_rows:
-        summary_df = pd.DataFrame(summary_rows)
-        summary_path = os.path.join(results_dir, 'comparison_summary.csv')
-        summary_df.to_csv(summary_path, index=False)
-        print(f"Comparison summary saved to {summary_path}")
-        print(summary_df)
+        if summary_rows:
+            summary_df = pd.DataFrame(summary_rows)
+            summary_path = os.path.join(results_dir, 'comparison_summary.csv')
+            summary_df.to_csv(summary_path, index=False)
+            print(f"Comparison summary saved to {summary_path}")
+            print(summary_df)

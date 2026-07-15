@@ -16,6 +16,7 @@ BIKE_SHARING = "bike_sharing"
 AUTO_MPG = "auto_mpg"
 APPLIANCES_ENERGY = "appliances_energy"
 MACHINE_TOOL_WEAR = "machine_tool_wear"
+ENERGY_EFFICIENCY = "energy_efficiency"
 
 # Display names used for the "Saves/<approach>/..." directories, matching the dataset
 # names used in regression_datasets/forward_once_regression_multiple_optimized_LR.py.
@@ -30,6 +31,15 @@ APPROACH_NAMES = {
     AUTO_MPG: "Auto_MPG",
     APPLIANCES_ENERGY: "Appliances_Energy",
     MACHINE_TOOL_WEAR: "Machine_Tool_Wear",
+    ENERGY_EFFICIENCY: "Energy_Efficiency",
+}
+
+# Datasets with more than one target column. Each entry maps the dataset key to the
+# tuple of output/target column names it provides (mirroring the separate-network-per-
+# output handling in regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+# `main()`). Single-output datasets and CSV paths are absent from this dict.
+MULTI_OUTPUT_TARGETS = {
+    ENERGY_EFFICIENCY: ("Heating_Load", "Cooling_Load"),
 }
 
 SEED = 42
@@ -167,6 +177,26 @@ def _load_machine_tool_wear():
     return pd.read_csv(path).rename(columns={"Vb": "target"})
 
 
+def _load_energy_efficiency():
+    """8 features | targets: Heating_Load (Y1), Cooling_Load (Y2) -- multi-output."""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/00242/ENB2012_data.xlsx")
+    output_names = MULTI_OUTPUT_TARGETS[ENERGY_EFFICIENCY]
+    try:
+        df = pd.read_excel(io.BytesIO(_fetch(url)), engine="openpyxl")
+        df = df.iloc[:, :10]
+        df.columns = [f"feature_{i}" for i in range(8)] + list(output_names)
+        return df
+    except Exception as e:
+        print(f"  Energy Efficiency: falling back to synthetic data ({e})")
+        rng = np.random.default_rng(SEED)
+        X = rng.standard_normal((768, 8))
+        W = rng.standard_normal((8, len(output_names)))
+        Y = X @ W + rng.standard_normal((768, len(output_names))) * 0.3
+        columns = [f"feature_{i}" for i in range(8)] + list(output_names)
+        return pd.DataFrame(np.column_stack([X, Y]), columns=columns)
+
+
 _LOADERS = {
     FETCH_CALIFORNIA_HOUSING: _load_california_housing,
     DIABETES: _load_diabetes,
@@ -178,34 +208,64 @@ _LOADERS = {
     AUTO_MPG: _load_auto_mpg,
     APPLIANCES_ENERGY: _load_appliances_energy,
     MACHINE_TOOL_WEAR: _load_machine_tool_wear,
+    ENERGY_EFFICIENCY: _load_energy_efficiency,
 }
 
 
-def load_raw_dataset(source):
+def get_output_names(source):
+    """Return the tuple of output/target column names for a multi-output dataset (e.g.
+    ENERGY_EFFICIENCY -> ("Heating_Load", "Cooling_Load")), or (None,) for single-output
+    datasets and CSV paths. Callers can loop over this uniformly for every dataset."""
+    return MULTI_OUTPUT_TARGETS.get(source, (None,))
+
+
+def load_raw_dataset(source, output_name=None):
     """Load a labeled regression dataset as a DataFrame with the target as the last column.
 
     If `source` is one of the known dataset keys (FETCH_CALIFORNIA_HOUSING, DIABETES,
     SUPERCONDUCTIVITY, CONCRETE, AIRFOIL, WINE_QUALITY, BIKE_SHARING, AUTO_MPG,
-    APPLIANCES_ENERGY), it is fetched via sklearn, downloaded from the UCI Machine
-    Learning Repository, or fetched via `ucimlrepo` (falling back to synthetic data if
-    the download fails), matching the loaders in
+    APPLIANCES_ENERGY, ENERGY_EFFICIENCY), it is fetched via sklearn, downloaded from the
+    UCI Machine Learning Repository, or fetched via `ucimlrepo` (falling back to synthetic
+    data if the download fails), matching the loaders in
     regression_datasets/forward_once_regression_multiple_optimized_LR.py.
     MACHINE_TOOL_WEAR loads the local `datasets_csv/machine_tool_wear.csv` file.
+
+    For multi-output datasets (see MULTI_OUTPUT_TARGETS/get_output_names), `output_name`
+    selects which single target column to keep as the last column (the other target
+    columns are dropped); it defaults to the first output when omitted. This mirrors the
+    reference script's per-output separate-network handling.
 
     Any other value of `source` is treated as a path to a CSV file and read the same way
     the pipeline always has (last column is the target).
     """
     loader = _LOADERS.get(source)
-    if loader is not None:
-        return loader()
+    if loader is None:
+        return pd.read_csv(source, na_values='?', comment='\t', sep=',', header=0)
 
-    return pd.read_csv(source, na_values='?', comment='\t', sep=',', header=0)
+    df = loader()
+    output_names = MULTI_OUTPUT_TARGETS.get(source)
+    if output_names is not None:
+        if output_name is None:
+            output_name = output_names[0]
+        elif output_name not in output_names:
+            raise ValueError(f"{source!r} has no output {output_name!r}; expected one of {output_names}")
+        feature_columns = [c for c in df.columns if c not in output_names]
+        df = df[feature_columns + [output_name]]
+    return df
 
 
-def get_approach_name(source):
+def get_approach_name(source, output_name=None):
     """Return the display name to use for the "Saves/<approach>/..." directory for a
     given dataset_params.original_dataset_path value. Known dataset keys map to a fixed
-    name; a CSV path falls back to the file's base name (without extension)."""
-    if source in APPROACH_NAMES:
-        return APPROACH_NAMES[source]
-    return os.path.splitext(os.path.basename(source))[0]
+    name; a CSV path falls back to the file's base name (without extension). For
+    multi-output datasets, `output_name` (defaulting to the first output) is appended
+    """
+    if source not in APPROACH_NAMES:
+        return os.path.splitext(os.path.basename(source))[0]
+    base = APPROACH_NAMES[source]
+    output_names = MULTI_OUTPUT_TARGETS.get(source)
+    if output_names is not None:
+        if output_name is None:
+            output_name = output_names[0]
+        base = f"{base}_{output_name}"
+    return base

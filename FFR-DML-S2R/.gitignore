@@ -1,0 +1,11 @@
+/dataset/UTKFACEBOTH/UTKFace/
+__pycache__/
+*/Saves/
+src/dataset_double_random_different_num_labeled_multiple
+.idea/
+.venv/
+triplets/*
+!triplets/.gitkeep
+*.png
+
+

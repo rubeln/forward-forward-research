@@ -9,10 +9,10 @@ import torch
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from networkmodel import *
-from training_modes import *
+from utils.networkmodel import *
+from utils.training_modes import *
 from torch.utils.data import DataLoader
-from utils.datasets import get_approach_name
+from utils.datasets import get_approach_name, get_output_names
 
 
 def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
@@ -48,7 +48,7 @@ def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
 
 
 ## Every configuration is now trained once per mode so the two algorithms can be compared directly.
-MODES = ['backprop']
+MODES = ['forward_forward']
 
 
 def train_one_mode(mode, i, j, config):
@@ -119,9 +119,13 @@ def train_one_mode(mode, i, j, config):
 
         df.to_csv(os.path.join(triplet_dir, str(t) + ".csv"), index=True, index_label="index")
 
-        if loss_val < cur_min_val_error:
+        # In backprop mode the best model is chosen by the training MSE loss instead of
+        # the evaluation MSE; other modes keep using the evaluation MSE as before.
+        best_model_metric = loss_val # ORbest_model_metric = loss_mse if mode == 'backprop' else loss_val
+
+        if best_model_metric < cur_min_val_error:
             torch.save(model.state_dict(), os.path.join(save_path, "best_model.pth"))
-            cur_min_val_error = loss_val
+            cur_min_val_error = best_model_metric
             print('New best model saved!')
 
     df = pd.DataFrame(list(zip(list_mse, list_triplet, list_eval)), columns=['MSE', 'Triplet', "Eval MSE"])
@@ -223,32 +227,44 @@ def main(args):
         except yaml.YAMLError as exc:
             print(exc)
 
-    # Derive the "Saves/<approach>/..." directory name from the dataset in use instead of
-    # relying on a manually kept-in-sync logging_params.approach value in config.yml.
-    config["logging_params"]["approach"] = get_approach_name(config["dataset_params"]["original_dataset_path"])
+    source = config["dataset_params"]["original_dataset_path"]
 
-    for i in config["dataset_params"]["num_labeled_samples"]:
-        for j in range(config["dataset_params"]["num_splits"]):
+    # Multi-output datasets (e.g. energy_efficiency) are trained as separate
+    # single-output networks per output, mirroring
+    # regression_datasets/forward_once_regression_multiple_optimized_LR.py's per-output
+    # handling. Single-output datasets just get (None,) and behave as before.
+    for output_name in get_output_names(source):
+        # Derive the "Saves/<approach>/..." directory name from the dataset (and output,
+        # for multi-output datasets) in use instead of relying on a manually kept-in-sync
+        # logging_params.approach value in config.yml.
+        config["logging_params"]["approach"] = get_approach_name(source, output_name)
 
-            ## create dataset path
-            config["dataset_params"]["number"] = str(i)
-            # Use the base path from the original config to avoid cumulative path building
-            base_dataset_path = "dataset_double_random_different_num_labeled_multiple"
-            config["dataset_params"]["dataset_path"] = os.path.join(base_dataset_path, str(i), str(j))
+        # createPairs.py prepares each output into its own subtree, so the dataset path
+        # must include the same output_name subdirectory to line up.
+        base_dataset_path = "dataset_double_random_different_num_labeled_multiple"
+        if output_name is not None:
+            base_dataset_path = os.path.join(base_dataset_path, output_name)
 
-            # Number of input features varies by dataset, so it is read from the prepared
-            # data instead of relying on a hand-set model_params.in_channels in config.yml.
-            train_labeled_path = os.path.join(config["dataset_params"]["dataset_path"], "train_labeled_norm.csv")
-            columns = pd.read_csv(train_labeled_path, nrows=0).columns
-            config["model_params"]["in_channels"] = len(columns) - 2  # minus "index" and target columns
+        for i in config["dataset_params"]["num_labeled_samples"]:
+            for j in range(config["dataset_params"]["num_splits"]):
 
-            ## train with backpropagation first, then with the forward-forward algorithm,
-            ## each saved into its own directory so the resulting models stay distinct.
-            histories = {}
-            for mode in MODES:
-                histories[mode] = train_one_mode(mode, i, j, config)
+                ## create dataset path
+                config["dataset_params"]["number"] = str(i)
+                config["dataset_params"]["dataset_path"] = os.path.join(base_dataset_path, str(i), str(j))
 
-            plot_mode_comparison(histories, config, i, j)
+                # Number of input features varies by dataset, so it is read from the prepared
+                # data instead of relying on a hand-set model_params.in_channels in config.yml.
+                train_labeled_path = os.path.join(config["dataset_params"]["dataset_path"], "train_labeled_norm.csv")
+                columns = pd.read_csv(train_labeled_path, nrows=0).columns
+                config["model_params"]["in_channels"] = len(columns) - 2  # minus "index" and target columns
+
+                ## train with backpropagation first, then with the forward-forward algorithm,
+                ## each saved into its own directory so the resulting models stay distinct.
+                histories = {}
+                for mode in MODES:
+                    histories[mode] = train_one_mode(mode, i, j, config)
+
+                plot_mode_comparison(histories, config, i, j)
 
 
 def add_arguments():
