@@ -9,8 +9,8 @@ dataset_params:
   # multi-output (Heating_Load, Cooling_Load); main.py/predict.py train and evaluate both
   # outputs automatically as separate approaches (Energy_Efficiency_Heating_Load /
   # Energy_Efficiency_Cooling_Load).
-  original_dataset_path: "airfoil"
-  num_labeled_samples: [100]
+  original_dataset_path: "wine_quality"
+  num_labeled_samples: [200]
   num_splits: 1
 
 model_params:
@@ -23,8 +23,6 @@ exp_params:
   LR: 0.001
   optimizer: "adam"
   num_posneg: 5
-  lr_fo: 0.0008
-  lr_out: 0.004
 logging_params:
   number: "0"
   save_dir: "Saves/"

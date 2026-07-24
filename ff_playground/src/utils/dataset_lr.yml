@@ -1,0 +1,27 @@
+airfoil:
+- 0.005
+- 0.005
+auto_mpg:
+- 0.005
+- 0.01
+bike_sharing:
+- 0.002
+- 0.005
+concrete:
+- 0.005
+- 0.01
+diabetes:
+- 0.005
+- 0.005
+energy_efficiency:
+- 0.005
+- 0.01
+fetch_california_housing:
+- 0.002
+- 0.005
+superconductivity:
+- 0.0001
+- 0.005
+wine_quality:
+- 0.005
+- 0.005

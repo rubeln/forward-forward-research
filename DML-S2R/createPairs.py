@@ -88,7 +88,7 @@ def main(args):
             rest_labeled = rest.drop(evaluation.index)
 
             # Use up to 250 unlabeled samples, or whatever is available
-            unlabeled_size = min(250, len(rest_labeled))
+            unlabeled_size = min(1000, len(rest_labeled))
             train_unlabeled = rest_labeled.sample(unlabeled_size)
             test_labeled =  rest_labeled.drop(train_unlabeled.index)
 

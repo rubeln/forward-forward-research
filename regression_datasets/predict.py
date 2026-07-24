@@ -29,9 +29,9 @@ from sklearn.preprocessing import StandardScaler
 from forward_once_regression_multiple_optimized_LR import (
     SEED, MAX_EP, SPLIT, LR_FO_DEF, LR_OUT_DEF, DATASET_LR,
     ForwardOnceRegressor, AdamRegressor,
-    load_diabetes, load_energy_efficiency, load_superconductivity,
-    load_concrete, load_airfoil, load_wine_quality, load_bike_sharing,
-    load_auto_mpg,
+    load_california_housing, load_diabetes, load_energy_efficiency,
+    load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
+    load_bike_sharing, load_auto_mpg,
 )
 
 OUT_DIR = "results_comparison_optimized_LR"
@@ -39,14 +39,7 @@ N_RUNS = 5
 MODES = ["forward_once", "adam"]
 
 DATASETS = [
-    ("Diabetes", load_diabetes, ["Progress"]),
-    ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-    ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    ("Concrete", load_concrete, ["Compressive_Strength"]),
-    ("Airfoil", load_airfoil, ["Sound_Pressure"]),
-    ("Wine_Quality", load_wine_quality, ["Quality"]),
-    ("Bike_Sharing", load_bike_sharing, ["Count"]),
-    ("Auto_MPG", load_auto_mpg, ["MPG"]),
+    ("California_Housing", load_california_housing, ["MedHouseVal"])
 ]
 
 

@@ -194,7 +194,7 @@ def add_arguments():
                     default=None)
     ap.add_argument('--num_labeled', dest="num_labeled", metavar='N',
                     help='number of labeled samples used for training',
-                    default='100')
+                    default='200')
     ap.add_argument('--split', dest="split", metavar='N',
                     help='dataset split index used for training',
                     default='0')

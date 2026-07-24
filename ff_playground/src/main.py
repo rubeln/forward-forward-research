@@ -13,6 +13,7 @@ from utils.networkmodel import *
 from utils.training_modes import *
 from torch.utils.data import DataLoader
 from utils.datasets import get_approach_name, get_output_names
+from utils.dataset_lr import get_dataset_lr
 
 
 def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):
@@ -238,6 +239,11 @@ def main(args):
         # for multi-output datasets) in use instead of relying on a manually kept-in-sync
         # logging_params.approach value in config.yml.
         config["logging_params"]["approach"] = get_approach_name(source, output_name)
+
+        # Forward-Forward's lr_fo/lr_out are tuned per dataset (see grid_search_lr.py),
+        # so they're auto-selected here instead of relying on a one-size-fits-all value
+        # in config.yml's exp_params -- same auto-derivation pattern as approach/in_channels.
+        config["exp_params"]["lr_fo"], config["exp_params"]["lr_out"] = get_dataset_lr(source)
 
         # createPairs.py prepares each output into its own subtree, so the dataset path
         # must include the same output_name subdirectory to line up.

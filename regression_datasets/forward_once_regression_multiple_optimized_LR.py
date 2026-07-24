@@ -46,6 +46,7 @@ GRAD_CLIP = 1.0
 
 # Optimierte LR_FO / LR_OUT pro Datensatz (per v2 Grid-Search, 50 Ep Suchen)
 DATASET_LR = {
+    "California_Housing":  (3.0e-3, 1.5e-2),
     "Diabetes":            (1.5e-3, 3.0e-2),
     "Energy_Efficiency":   (4.0e-3, 2.0e-2),
     "Superconductivity":   (1.0e-4, 3.0e-2),
@@ -235,6 +236,18 @@ def _fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
+
+
+def load_california_housing():
+    """8 Features | Ziel: Medianhaeuserpreise (MedHouseVal, in $100,000s)"""
+    try:
+        from sklearn.datasets import fetch_california_housing
+        d = fetch_california_housing()
+        print("  California Housing: geladen via sklearn.datasets")
+        return d.data.astype(np.float64), d.target.astype(np.float64)
+    except Exception as e:
+        print(f"  California Housing: Fallback synthetisch ({e})")
+        return _synth(20640, 8)
 
 
 def load_diabetes():
@@ -484,16 +497,8 @@ def main():
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [
-        ("Diabetes",          load_diabetes,          ["Progress"]),
-        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
-    ]
+    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
+        
 
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")

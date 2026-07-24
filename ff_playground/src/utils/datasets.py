@@ -14,8 +14,8 @@ AIRFOIL = "airfoil"
 WINE_QUALITY = "wine_quality"
 BIKE_SHARING = "bike_sharing"
 AUTO_MPG = "auto_mpg"
-APPLIANCES_ENERGY = "appliances_energy"
-MACHINE_TOOL_WEAR = "machine_tool_wear"
+#APPLIANCES_ENERGY = "appliances_energy"
+#MACHINE_TOOL_WEAR = "machine_tool_wear"
 ENERGY_EFFICIENCY = "energy_efficiency"
 
 # Display names used for the "Saves/<approach>/..." directories, matching the dataset
@@ -29,8 +29,8 @@ APPROACH_NAMES = {
     WINE_QUALITY: "Wine_Quality",
     BIKE_SHARING: "Bike_Sharing",
     AUTO_MPG: "Auto_MPG",
-    APPLIANCES_ENERGY: "Appliances_Energy",
-    MACHINE_TOOL_WEAR: "Machine_Tool_Wear",
+    #APPLIANCES_ENERGY: "Appliances_Energy",
+    #MACHINE_TOOL_WEAR: "Machine_Tool_Wear",
     ENERGY_EFFICIENCY: "Energy_Efficiency",
 }
 
@@ -206,8 +206,8 @@ _LOADERS = {
     WINE_QUALITY: _load_wine_quality,
     BIKE_SHARING: _load_bike_sharing,
     AUTO_MPG: _load_auto_mpg,
-    APPLIANCES_ENERGY: _load_appliances_energy,
-    MACHINE_TOOL_WEAR: _load_machine_tool_wear,
+ #   APPLIANCES_ENERGY: _load_appliances_energy,
+#    MACHINE_TOOL_WEAR: _load_machine_tool_wear,
     ENERGY_EFFICIENCY: _load_energy_efficiency,
 }
 

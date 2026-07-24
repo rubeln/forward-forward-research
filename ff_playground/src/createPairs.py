@@ -77,7 +77,7 @@ def main(args):
         start_path = os.path.join(base_start_path, output_name) if output_name else base_start_path
 
         ### i: number of labeled samples, j: number of random splits oer number of labeled samples
-        for i in [5,10,20,50,100]:
+        for i in [5,10,20,50,100,200]:
             for j in range(5):
                 directory_name = "{}".format(i)
                 directory_name_2 = "{}".format(j)
