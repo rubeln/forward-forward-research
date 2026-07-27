@@ -542,7 +542,7 @@ def main():
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [("Appliances_Energy", load_appliances_energy, ["Appliances"])]
+    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
     # DATASETS = [
     #     ("California_Housing", load_california_housing, ["MedHouseVal"]),
     #     ("Diabetes",          load_diabetes,          ["Progress"]),

@@ -37,3 +37,4 @@ Implement a single-pass Forward-Forward regression model that completely elimina
 Use the existing code as coding guideline to fulfill the task:
 - Under the `regression_datasets` directory, there is already a basic implementation of the forward-forward algorithm for regression tasks in `forward_once_regression_multiple_optimized_LR.py` and `predict.py`.
 - There should be two files created: One that trains and saves the model and another that loads the model and outputs the predictions of trained model like in `predict.py`
+- For now, the only tested dataset should be the california housing dataset but implement it modularly so that the datasets are interchangably

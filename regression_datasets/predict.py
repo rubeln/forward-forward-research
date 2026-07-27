@@ -46,7 +46,7 @@ MODES = ["forward_once"]
 # This also means predict.py always reflects whatever was most recently trained,
 # instead of silently re-evaluating an old, stale model for a dataset that
 # hasn't been retrained in a while.
-DATASETS = [("Appliances_Energy", load_appliances_energy, ["Appliances"])]
+DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
     # DATASETS = [
     #     ("California_Housing", load_california_housing, ["MedHouseVal"]),
     #     ("Diabetes",          load_diabetes,          ["Progress"]),
