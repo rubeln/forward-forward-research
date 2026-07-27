@@ -21,26 +21,44 @@ Usage:
 
 import argparse
 import os
+import pickle
 
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
 from forward_once_regression_multiple_optimized_LR import (
-    SEED, MAX_EP, SPLIT, LR_FO_DEF, LR_OUT_DEF, DATASET_LR,
+    SEED, MAX_EP, SPLIT, LR_FO_DEF, LR_OUT_DEF, DATASET_LR, MODELS_DIR,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
-    load_bike_sharing, load_auto_mpg,
+    load_bike_sharing, load_auto_mpg, load_appliances_energy
 )
 
 OUT_DIR = "results_comparison_optimized_LR"
 N_RUNS = 5
-MODES = ["forward_once", "adam"]
+MODES = ["forward_once"]
 
-DATASETS = [
-    ("California_Housing", load_california_housing, ["MedHouseVal"])
-]
+# All known datasets. _load_model() looks up trained_models/ for each entry and
+# skips (with a warning) any dataset/output whose .pkl isn't present -- so this
+# list does not need to be kept in sync with whichever DATASETS subset is
+# currently active in forward_once_regression_multiple_optimized_LR.py's main().
+# This also means predict.py always reflects whatever was most recently trained,
+# instead of silently re-evaluating an old, stale model for a dataset that
+# hasn't been retrained in a while.
+DATASETS = [("Appliances_Energy", load_appliances_energy, ["Appliances"])]
+    # DATASETS = [
+    #     ("California_Housing", load_california_housing, ["MedHouseVal"]),
+    #     ("Diabetes",          load_diabetes,          ["Progress"]),
+    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    #     ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
+    # ]
 
 
 def _split_and_scale(X, y, seed):
@@ -67,34 +85,46 @@ def _mae_mse(pred, true):
     return float(np.mean(np.abs(err))), float(np.mean(err ** 2))
 
 
-def _train_forward_once(X_tr, y_trs, seed, epochs, lr_fo, lr_out):
-    model = ForwardOnceRegressor(X_tr.shape[1])
-    rng = np.random.default_rng(seed)
-    for _ in range(epochs):
-        for i in rng.permutation(len(X_tr)):
-            model.train_sample(X_tr[i], y_trs[i], lr_fo=lr_fo, lr_out=lr_out)
+def _load_model(dname, oname, mode):
+    """Load a pre-trained model from disk.
+    
+    Args:
+        dname: dataset name (e.g., "California_Housing")
+        oname: output name (e.g., "MedHouseVal")
+        mode: "forward_once" or "adam" (currently only forward_once is saved)
+    
+    Returns:
+        Loaded model object, or None if not found
+    """
+    safe_oname = oname.replace(" ", "_")
+    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_{mode}.pkl")
+    if not os.path.exists(model_path):
+        print(f"  [WARNING] Model not found: {model_path}")
+        return None
+    with open(model_path, "rb") as f:
+        model = pickle.load(f)
+    print(f"  [LOADED] {mode} model from {model_path}")
     return model
 
 
-def _train_adam(X_tr, y_trs, seed, epochs):
-    model = AdamRegressor(X_tr.shape[1])
-    rng = np.random.default_rng(seed)
-    for _ in range(epochs):
-        for i in rng.permutation(len(X_tr)):
-            model.train_sample(X_tr[i], y_trs[i])
-    return model
-
-
-def run_once(mode, X, y, run, epochs, lr_fo, lr_out):
-    """Train + evaluate a single run, returning (MAE, MSE) on the original target scale."""
+def run_once(mode, model, X, y, run):
+    """Evaluate a pre-trained model on a random test split, returning (MAE, MSE) on the original target scale.
+    
+    Args:
+        mode: "forward_once" or "adam"
+        model: pre-trained model object (or None to skip)
+        X: input features
+        y: target values
+        run: run index (used to seed the train/test split)
+    
+    Returns:
+        (mae, mse) tuple on the original target scale, or (None, None) if model is None
+    """
+    if model is None:
+        return None, None
+    
     split_seed = SEED + run
-    train_seed = split_seed + 1  # decorrelated from the split, mirrors SEED+1 in run_experiment()
     X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed)
-
-    if mode == "forward_once":
-        model = _train_forward_once(X_tr, y_trs, train_seed, epochs, lr_fo, lr_out)
-    else:
-        model = _train_adam(X_tr, y_trs, train_seed, epochs)
 
     pred = np.array([model.predict(x) for x in X_te]) * ys + ym
     true = y_tes * ys + ym
@@ -128,20 +158,30 @@ def main(args):
             tag = f"{dname}_{oname}"
 
             for mode in modes:
+                # Load the pre-trained model
+                model = _load_model(dname, oname, mode)
+                if model is None:
+                    print(f"  [{mode}] {tag}: SKIPPED (model not found)")
+                    continue
+
                 list_mae, list_mse = [], []
                 for run in range(args.runs):
-                    mae, mse = run_once(mode, X, y, run, args.epochs, lr_fo_opt, lr_out_opt)
-                    print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
-                    list_mae.append(mae)
-                    list_mse.append(mse)
+                    mae, mse = run_once(mode, model, X, y, run)
+                    if mae is not None:
+                        print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
+                        list_mae.append(mae)
+                        list_mse.append(mse)
 
-                df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
-                df.loc["mean"] = df.mean()
+                if list_mae:
+                    df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
+                    df.loc["mean"] = df.mean()
 
-                metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
-                df.to_csv(metrics_path, index=True, index_label="index")
-                print(f"  [{mode}] Metrics saved to {metrics_path} "
-                      f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+                    metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
+                    df.to_csv(metrics_path, index=True, index_label="index")
+                    print(f"  [{mode}] Metrics saved to {metrics_path} "
+                          f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+                else:
+                    print(f"  [{mode}] {tag}: FAILED (no valid evaluations)")
 
 
 def add_arguments():

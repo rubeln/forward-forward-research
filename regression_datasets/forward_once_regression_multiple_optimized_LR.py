@@ -1,5 +1,5 @@
 """
-Forward-Once vs. Adam – Regression Benchmark (Datensätze 1–8)
+Forward-Once vs. Adam – Regression Benchmark (Datensätze 1–9)
 ==============================================================
  1. Diabetes            (sklearn)   10 Features  1 Ausgabe
  2. Energy Efficiency   (UCI)        8 Features  2 Ausgaben -> 2 separate Netze
@@ -9,6 +9,7 @@ Forward-Once vs. Adam – Regression Benchmark (Datensätze 1–8)
  6. Wine Quality        (UCI)       11 Features  1 Ausgabe
  7. Bike Sharing        (UCI)       12 Features  1 Ausgabe
  8. Auto MPG            (UCI)        7 Features  1 Ausgabe
+ 9. Appliances Energy   (UCI/ucimlrepo) 27 Features  1 Ausgabe
 
 Architektur (gleich fuer Forward-Once und Adam):
     input -> 64 -> 32 -> 16 -> 1  (ReLU versteckt, linearer Ausgang)
@@ -24,7 +25,7 @@ Abhaengigkeiten:
     pip install numpy scikit-learn matplotlib pandas openpyxl xlrd
 """
 
-import io, os, zipfile, urllib.request
+import io, os, zipfile, urllib.request, pickle
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -38,6 +39,12 @@ np.random.seed(SEED)
 HIDDEN    = [64, 32, 16]   # Versteckte Schichten (identisch fuer FO & Adam)
 MAX_EP    = 200
 SPLIT     = 0.20
+
+# Anzahl der genutzten Trainingszeilen nach dem Train/Test-Split (None = alle nutzen).
+# Der Testsplit bleibt davon unberuehrt -- nur die Trainingsmenge wird auf die ersten
+# N_TRAIN_ROWS Zeilen (nach dem zufaelligen Split) begrenzt. Nuetzlich, um mit
+# ff_playground's stark eingeschraenkten num_labeled_samples (z.B. 100) fair zu vergleichen.
+N_TRAIN_ROWS = None
 
 # Forward-Once – default (fallback), optimiert pro Datensatz unten
 LR_FO_DEF = 0.8e-3
@@ -63,6 +70,7 @@ B1, B2    = 0.9, 0.999
 EPS_ADAM  = 1e-8
 
 OUT_DIR   = "results_comparison"
+MODELS_DIR = "trained_models"  # Directory to save trained models
 
 
 # ─── Hilfsfunktionen ────────────────────────────────────────────────────────
@@ -386,22 +394,41 @@ def load_auto_mpg():
         return _synth(392, 7)
 
 
+def load_appliances_energy():
+    """27 Features | Ziel: Appliances (Energieverbrauch in Wh)"""
+    try:
+        from ucimlrepo import fetch_ucirepo
+        dataset = fetch_ucirepo(id=374)
+        X = dataset.data.features.drop(columns=["date"], errors="ignore").values.astype(np.float64)
+        y = dataset.data.targets.values.astype(np.float64).ravel()
+        print("  Appliances Energy: geladen via ucimlrepo")
+        return X, y
+    except Exception as e:
+        print(f"  Appliances Energy: Fallback synthetisch ({e})")
+        return _synth(19735, 27)
+
+
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
 def run_experiment(X: np.ndarray, y: np.ndarray,
                    dname: str, oname: str,
-                   lr_fo=None, lr_out=None):
+                   lr_fo=None, lr_out=None, n_train=None):
     """
     Trainiert Forward-Once und Adam je MAX_EP Episoden auf einem Datensatz
     und speichert einen Vergleichs-PNG-Plot.
 
     lr_fo / lr_out: pro-Datensatz optimierte LR (None = Default).
+    n_train: Anzahl der Trainingszeilen nach dem Split (None = alle nutzen). Der
+             Testsplit bleibt in jedem Fall unveraendert.
     """
     rng    = np.random.default_rng(SEED)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
     X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
     X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+
+    if n_train is not None:
+        X_tr, y_tr = X_tr[:n_train], y_tr[:n_train]
 
     sc   = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
@@ -436,39 +463,42 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
                   f"  Test={fo_te_hist[-1]:.4f}")
 
     # ── Adam ──────────────────────────────────────────────────────────────
-    ad      = AdamRegressor(in_sz)
-    ad_tr_hist, ad_te_hist = [], []
-    rng_ad  = np.random.default_rng(SEED + 1)   # gleiche Reihenfolge wie FO
-
-    print(f"\n  [Adam] {tag}")
-    for ep in range(1, MAX_EP + 1):
-        perm = rng_ad.permutation(len(X_tr))
-        for i in perm:
-            ad.train_sample(X_tr[i], y_trs[i])
-        pt = np.array([ad.predict(x) for x in X_tr])
-        pv = np.array([ad.predict(x) for x in X_te])
-        ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
-        ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
-        if ep == 1 or ep % 50 == 0:
-            print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
-                  f"  Test={ad_te_hist[-1]:.4f}")
+    # Commented out: only Forward-Once training
+    # ad      = AdamRegressor(in_sz)
+    # ad_tr_hist, ad_te_hist = [], []
+    # rng_ad  = np.random.default_rng(SEED + 1)   # gleiche Reihenfolge wie FO
+    #
+    # print(f"\n  [Adam] {tag}")
+    # for ep in range(1, MAX_EP + 1):
+    #     perm = rng_ad.permutation(len(X_tr))
+    #     for i in perm:
+    #         ad.train_sample(X_tr[i], y_trs[i])
+    #     pt = np.array([ad.predict(x) for x in X_tr])
+    #     pv = np.array([ad.predict(x) for x in X_te])
+    #     ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
+    #     ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
+    #     if ep == 1 or ep % 50 == 0:
+    #         print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
+    #               f"  Test={ad_te_hist[-1]:.4f}")
 
     # ── Plot ──────────────────────────────────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
     eps = list(range(1, MAX_EP + 1))
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    fig.suptitle(f"Forward-Once vs. Adam  –  {dname}  ({oname})",
+    fig.suptitle(f"Forward-Once  –  {dname}  ({oname})",
                  fontsize=13, fontweight="bold")
 
     ax.plot(eps, fo_tr_hist, color="#3a86ff", lw=1.8,
-            label="Forward-Once  Train")
+            label="Train MSE")
     ax.plot(eps, fo_te_hist, color="#3a86ff", lw=1.8, ls="--",
-            label="Forward-Once  Test")
-    ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8,
-            label="Adam  Train")
-    ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--",
-            label="Adam  Test")
+            label="Test MSE")
+
+    # Uncomment the lines below to include Adam in the plot
+    # ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8,
+    #         label="Adam  Train")
+    # ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--",
+    #         label="Adam  Test")
 
     ax.set_xlabel("Episode", fontsize=11)
     ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
@@ -477,8 +507,9 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
-    info = (f"FO   final  Train={fo_tr_hist[-1]:.4f}  Test={fo_te_hist[-1]:.4f}\n"
-            f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
+    info = (f"FO final  Train={fo_tr_hist[-1]:.4f}  Test={fo_te_hist[-1]:.4f}")
+    # Uncomment the line below to include Adam info
+    # info += f"\nAdam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}"
     ax.text(0.02, 0.97, info, transform=ax.transAxes, fontsize=8.5, va="top",
             bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.9))
 
@@ -486,18 +517,44 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     safe_oname = oname.replace(" ", "_")
     fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse.png")
     fig.savefig(fname, dpi=150)
+    fig.savefig(fname.replace('.png', '.pdf'))
     plt.close()
     print(f"\n  -> Plot gespeichert: {fname}")
+
+    # Save the trained Forward-Once model. This unconditionally overwrites any
+    # previously saved model at this path with the just-trained (final-epoch)
+    # model -- there is no "keep the best" comparison anywhere; the newest
+    # training run always wins and the old file's contents are discarded.
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once.pkl")
+    if os.path.exists(model_path):
+        print(f"  -> Ueberschreibe vorhandenes Modell: {model_path}")
+    with open(model_path, "wb") as f:
+        pickle.dump(fo, f)
+    print(f"  -> Modell gespeichert: {model_path}")
 
 
 # ─── Hauptprogramm ───────────────────────────────────────────────────────────
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
+    DATASETS = [("Appliances_Energy", load_appliances_energy, ["Appliances"])]
+    # DATASETS = [
+    #     ("California_Housing", load_california_housing, ["MedHouseVal"]),
+    #     ("Diabetes",          load_diabetes,          ["Progress"]),
+    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    #     ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
+    # ]
         
 
     print("=" * 62)
@@ -521,10 +578,10 @@ def main():
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
             for oi, oname in enumerate(onames):
                 run_experiment(X, Y[:, oi], dname, oname,
-                               lr_fo=lr_fo_opt, lr_out=lr_out_opt)
+                               lr_fo=lr_fo_opt, lr_out=lr_out_opt, n_train=N_TRAIN_ROWS)
         else:
             run_experiment(X, Y, dname, onames[0],
-                           lr_fo=lr_fo_opt, lr_out=lr_out_opt)
+                           lr_fo=lr_fo_opt, lr_out=lr_out_opt, n_train=N_TRAIN_ROWS)
 
     print(f"\n{'='*62}")
     print("  Alle Experimente abgeschlossen.")

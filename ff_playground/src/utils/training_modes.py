@@ -24,17 +24,25 @@ def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3
     img1 = img1.to(device).float()
     label = label.to(device).float()
 
+    # fc1 layout: [0] L2Normalize (input), [1] Linear, [2] ReLU,
+    #             [3] L2Normalize (hidden), [4] Linear (embedding, no activation).
+    # Renormalizing after the ReLU (not just the raw input) keeps activation scale bounded
+    # across depth, matching regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+    # bias_norm() renormalization after every hidden layer. Going through model.fc1[...] directly
+    # (instead of model.forward_once()) keeps this manual replica in sync with the real module so
+    # backprop, forward-forward, validate() and predict.py all see identical normalization.
     with th.no_grad():
-        x0 = th.nn.functional.normalize(img0, p=2, dim=1)
-        x1 = th.nn.functional.normalize(img1, p=2, dim=1)
+        x0 = model.fc1[0](img0)
+        z0_1 = model.fc1[1](x0)
+        h0_1 = model.fc1[2](z0_1)
+        h0_1n = model.fc1[3](h0_1)
+        h0_2 = model.fc1[4](h0_1n)
 
-        z0_1 = model.fc1[0](x0)
-        h0_1 = model.fc1[1](z0_1)
-        h0_2 = model.fc1[2](h0_1)
-
-        z1_1 = model.fc1[0](x1)
-        h1_1 = model.fc1[1](z1_1)
-        h1_2 = model.fc1[2](h1_1)
+        x1 = model.fc1[0](img1)
+        z1_1 = model.fc1[1](x1)
+        h1_1 = model.fc1[2](z1_1)
+        h1_1n = model.fc1[3](h1_1)
+        h1_2 = model.fc1[4](h1_1n)
 
         concat = th.cat((h0_2, h1_2), dim=1)
         output = model.fc2[0](concat)
@@ -47,13 +55,13 @@ def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3
         model.fc2[0].weight.data -= lr_out * (e_clipped.T @ concat) / img0.shape[0]
         model.fc2[0].bias.data -= lr_out * e_clipped.mean(dim=0)
 
-        _goodness_update(model.fc1[2].weight, model.fc1[2].bias,
-                         h0_1, h0_2, z=None, e=e, has_relu=False)
-        _goodness_update(model.fc1[2].weight, model.fc1[2].bias,
-                         h1_1, h1_2, z=None, e=e, has_relu=False)
-        _goodness_update(model.fc1[0].weight, model.fc1[0].bias,
+        _goodness_update(model.fc1[4].weight, model.fc1[4].bias,
+                         h0_1n, h0_2, z=None, e=e, has_relu=False)
+        _goodness_update(model.fc1[4].weight, model.fc1[4].bias,
+                         h1_1n, h1_2, z=None, e=e, has_relu=False)
+        _goodness_update(model.fc1[1].weight, model.fc1[1].bias,
                          x0, h0_1, z=z0_1, e=e, has_relu=True)
-        _goodness_update(model.fc1[0].weight, model.fc1[0].bias,
+        _goodness_update(model.fc1[1].weight, model.fc1[1].bias,
                          x1, h1_1, z=z1_1, e=e, has_relu=True)
 
     return mse

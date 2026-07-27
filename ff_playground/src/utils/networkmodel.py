@@ -6,6 +6,21 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+class L2Normalize(nn.Module):
+    """Per-sample L2 normalization layer.
+
+    Mirrors the normalization used by both training_modes.py's forward-forward update and
+    regression_datasets/forward_once_regression_multiple_optimized_LR.py's ForwardOnceRegressor,
+    which renormalizes activations after every hidden layer (not just the raw input) to keep
+    activation scale bounded across depth. Having it as a real layer inside fc1 means backprop,
+    forward-forward, validate() and predict.py all see the exact same normalized activations
+    instead of only the manual forward-forward update path normalizing its input.
+    """
+
+    def forward(self, x):
+        return F.normalize(x, p=2, dim=1)
+
+
 # create a siamese network
 class SiameseNetworkNew(nn.Module):
     """Siamese Network class
@@ -15,9 +30,14 @@ class SiameseNetworkNew(nn.Module):
         super(SiameseNetworkNew, self).__init__()
 
         # Setting up the Sequential of CNN Layers
+        # L2Normalize is inserted before the first Linear (normalize raw input) and again
+        # after the ReLU (renormalize the hidden activation before it feeds the embedding
+        # layer), matching the reference implementation's per-layer renormalization.
         self.fc1 = nn.Sequential(
+            L2Normalize(),
             nn.Linear(config['in_channels'], config['number_of_neurons']),
             nn.ReLU(inplace=True),
+            L2Normalize(),
             nn.Linear(config['number_of_neurons'], config['number_of_neurons']))
 
         self.fc2 = nn.Sequential(
