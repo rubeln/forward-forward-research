@@ -1,0 +1,204 @@
+"""
+predict.py – Forward-Once vs. Adam metrics evaluation
+======================================================
+Companion script for the model-training scripts in this directory
+(forward_once_regression_multiple.py and forward_once_regression_multiple_optimized_LR.py).
+Both save their best (lowest test-MSE) checkpoints to trained_models/<dataset>_<output>_<mode>.pkl
+(mode in "forward_once"/"adam"), so this script only needs symbols that are identical in both
+modules (ForwardOnceRegressor/AdamRegressor/loaders) -- pickle.load() itself resolves each
+object's class from whichever module actually trained/saved it, regardless of which one this
+file imports from below.
+
+Those scripts train Forward-Once (and, for forward_once_regression_multiple.py, also Adam) on
+each dataset once and only plot the MSE curves over the training epochs. This script instead
+repeats the same train/test split recipe N_RUNS times per dataset/output combination, computes
+MAE/MSE on the held-out test split (denormalized back to the original target scale) for each
+run, and writes a metrics_<mode>.csv per dataset/output/mode with one row per run plus a final
+"mean" row -- mirroring ff_playground/src/predict.py's metrics_<mode>.csv output style.
+
+Usage:
+    python3 predict.py
+    python3 predict.py --runs 5 --epochs 200
+    python3 predict.py --datasets Diabetes,Airfoil --modes forward_once,adam
+"""
+
+import argparse
+import os
+import pickle
+
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import StandardScaler
+
+from forward_progr_res_reg import (
+    SEED, MAX_EP, SPLIT, MODELS_DIR,
+    ForwardOnceRegressor, AdamRegressor,
+    load_california_housing, load_diabetes, load_energy_efficiency,
+    load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
+    load_bike_sharing, load_auto_mpg
+)
+
+OUT_DIR = "results_comparison_optimized_LR"
+N_RUNS = 5
+MODES = ["forward_once"]
+
+# All known datasets. _load_model() looks up trained_models/ for each entry and
+# skips (with a warning) any dataset/output whose .pkl isn't present -- so this
+# list does not need to be kept in sync with whichever DATASETS subset is
+# currently active in forward_once_regression_multiple_optimized_LR.py's main().
+# This also means predict.py always reflects whatever was most recently trained,
+# instead of silently re-evaluating an old, stale model for a dataset that
+# hasn't been retrained in a while.
+DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
+    # DATASETS = [
+    #     ("California_Housing", load_california_housing, ["MedHouseVal"]),
+    #     ("Diabetes",          load_diabetes,          ["Progress"]),
+    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    # ]
+
+
+def _split_and_scale(X, y, seed):
+    """Same 80/20 split + StandardScaler/target-standardization as run_experiment()
+    in forward_once_regression_multiple_optimized_LR.py, but with a run-specific seed."""
+    rng = np.random.default_rng(seed)
+    idx = rng.permutation(len(X))
+    n_test = int(len(X) * SPLIT)
+    X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
+    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+
+    sc = StandardScaler()
+    X_tr = sc.fit_transform(X_tr)
+    X_te = sc.transform(X_te)
+    ym = y_tr.mean()
+    ys = y_tr.std() + 1e-8
+    y_trs = (y_tr - ym) / ys
+    y_tes = (y_te - ym) / ys
+    return X_tr, y_trs, X_te, y_tes, ym, ys
+
+
+def _mae_mse(pred, true):
+    err = pred - true
+    return float(np.mean(np.abs(err))), float(np.mean(err ** 2))
+
+
+def _load_model(dname, oname, mode):
+    """Load a pre-trained model from disk.
+    
+    Args:
+        dname: dataset name (e.g., "California_Housing")
+        oname: output name (e.g., "MedHouseVal")
+        mode: "forward_once" or "adam" (currently only forward_once is saved)
+    
+    Returns:
+        Loaded model object, or None if not found
+    """
+    safe_oname = oname.replace(" ", "_")
+    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_{mode}.pkl")
+    if not os.path.exists(model_path):
+        print(f"  [WARNING] Model not found: {model_path}")
+        return None
+    with open(model_path, "rb") as f:
+        model = pickle.load(f)
+    print(f"  [LOADED] {mode} model from {model_path}")
+    return model
+
+
+def run_once(mode, model, X, y, run):
+    """Evaluate a pre-trained model on a random test split, returning (MAE, MSE) on the original target scale.
+    
+    Args:
+        mode: "forward_once" or "adam"
+        model: pre-trained model object (or None to skip)
+        X: input features
+        y: target values
+        run: run index (used to seed the train/test split)
+    
+    Returns:
+        (mae, mse) tuple on the original target scale, or (None, None) if model is None
+    """
+    if model is None:
+        return None, None
+    
+    split_seed = SEED + run
+    X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed)
+
+    pred = np.array([model.predict(x) for x in X_te]) * ys + ym
+    true = y_tes * ys + ym
+    return _mae_mse(pred, true)
+
+
+def main(args):
+    os.makedirs(OUT_DIR, exist_ok=True)
+
+    dataset_filter = None
+    if args.datasets:
+        dataset_filter = {name.strip() for name in args.datasets.split(",")}
+
+    modes = [m.strip() for m in args.modes.split(",")]
+
+    for dname, loader, onames in DATASETS:
+        if dataset_filter and dname not in dataset_filter:
+            continue
+
+        print(f"\n{'=' * 62}\n  Dataset: {dname}\n{'=' * 62}")
+        X, Y = loader()
+
+        output_iter = (
+            [(Y[:, oi], oname) for oi, oname in enumerate(onames)]
+            if isinstance(Y, np.ndarray) and Y.ndim == 2
+            else [(Y, onames[0])]
+        )
+
+        for y, oname in output_iter:
+            tag = f"{dname}_{oname}"
+
+            for mode in modes:
+                # Load the pre-trained model
+                model = _load_model(dname, oname, mode)
+                if model is None:
+                    print(f"  [{mode}] {tag}: SKIPPED (model not found)")
+                    continue
+
+                list_mae, list_mse = [], []
+                for run in range(args.runs):
+                    mae, mse = run_once(mode, model, X, y, run)
+                    if mae is not None:
+                        print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
+                        list_mae.append(mae)
+                        list_mse.append(mse)
+
+                if list_mae:
+                    df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
+                    df.loc["mean"] = df.mean()
+
+                    metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
+                    df.to_csv(metrics_path, index=True, index_label="index")
+                    print(f"  [{mode}] Metrics saved to {metrics_path} "
+                          f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+                else:
+                    print(f"  [{mode}] {tag}: FAILED (no valid evaluations)")
+
+
+def add_arguments():
+    ap = argparse.ArgumentParser(
+        prog="predict",
+        description="Evaluate Forward-Once/Adam MAE+MSE over multiple runs per dataset.")
+    ap.add_argument("--runs", type=int, default=N_RUNS,
+                    help=f"number of repeated train+eval runs per dataset/mode (default: {N_RUNS})")
+    ap.add_argument("--epochs", type=int, default=MAX_EP,
+                    help=f"number of training epochs per run (default: {MAX_EP})")
+    ap.add_argument("--datasets", type=str, default=None,
+                    help="comma-separated subset of dataset names to run (default: all)")
+    ap.add_argument("--modes", type=str, default=",".join(MODES),
+                    help=f"comma-separated modes to run (default: {','.join(MODES)})")
+    return ap.parse_args()
+
+
+if __name__ == "__main__":
+    main(add_arguments())

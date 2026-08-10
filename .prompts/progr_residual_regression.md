@@ -1,39 +1,79 @@
-# TASK: Implement Forward-Forward Progressive Residual Regression
+# TASK: Implement Progressive Residual Regression with Input Skip Connections in NumPy Forward-Once
 
 ## Objective
 
-Implement a Progressive Residual Regression architecture using the Forward-Forward (FF) algorithm. In this approach, deeper layers do not predict the raw target $y$. Instead, each layer predicts a scalar value, and the subsequent layer receives the _residual error_ of the previous layer as its new target. This forces deep layers to act as fine-tuners for previous mistakes.
+Refactor the `ForwardOnceRegressor` class in `forward_once_regression_multiple.py` to use **Progressive Residual Regression (Predictive Coding)** combined with **Input Skip Connections**.
 
-## Mathematical Formulation
+Instead of passing a global scalar error to all hidden layers and predicting $y_{true}$ solely from the final layer, each hidden layer will be equipped with its own local prediction head. Each layer will be trained locally to predict the _residual error left behind by the previous layer_, and deep layers will receive concatenated skip connections of the original input features.
 
-1. **Initial State:**
-   The initial target is the raw scalar: $r_0 = y_{true}$.
-2. **Layer-wise Forward Pass:**
-   For each layer $l$:
-   - The input is the concatenation of the previous state and the current residual target: $[z^{(l-1)}, r_{l-1}]$.
-   - Compute hidden activations: $h_l = \text{ReLU}(W_l [z^{(l-1)}, r_{l-1}] + b_l)$.
-3. **Local Scalar Prediction:**
-   Attach a lightweight, auxiliary linear output to each layer's activations to map them to a 1D scalar:
-   $\hat{y}_l = W_{out}^{(l)} h_l$
-4. **Residual Update:**
-   Calculate the residual error to be passed as the target to the next layer:
-   $r_l = r_{l-1} - \hat{y}_l$
-5. **Training Objective:**
-   - Train the standard FF Goodness loss (maximize $G$ for $r_{l-1}$, minimize $G$ for a fake residual $r_{fake}$).
-   - _Simultaneously_, train the auxiliary weights $W_{out}^{(l)}$ using local Mean Squared Error: $\text{MSE}(\hat{y}_l, r_{l-1})$.
-6. **Inference (Test Time):**
-   The final network prediction is the sum of all local layer predictions:
-   $\hat{y}_{final} = \sum_{l=1}^L \hat{y}_l$
+---
+
+## Mathematical & Algorithmic Formulation
+
+### 1. Multi-Head Architecture & Skip Connections
+
+Given input vector $x \in \mathbb{R}^{d_{in}}$, define initial normalized input $x_{norm} = \text{bias\_norm}(x)$.
+
+For each layer $l \in \{0, 1, \dots, N_h - 1\}$:
+
+- **Layer Input with Skip Connections:**
+  - For $l = 0$: $h_{in}^{(0)} = x_{norm}$
+  - For $l > 0$: $h_{in}^{(l)} = \text{bias\_norm}(\text{concatenate}([h_{acts}^{(l-1)}, \; x_{norm}]))$
+- **Hidden Activations:**
+  $$z^{(l)} = h_{in}^{(l)} W_l, \quad h_{acts}^{(l)} = \text{ReLU}(z^{(l)})$$
+  $$h_{out\_norm}^{(l)} = \text{bias\_norm}(h_{acts}^{(l)})$$
+- **Local Layer Prediction Head ($w_{out}^{(l)}, b_{out}^{(l)}$):**
+  $$\hat{y}_l = w_{out}^{(l)} \cdot h_{out\_norm}^{(l)} + b_{out}^{(l)}$$
+
+### 2. Cumulative Prediction & Local Residual Targets
+
+- The overall network prediction is the sum of all local layer predictions:
+  $$\hat{y}_{final} = \sum_{l=0}^{N_h - 1} \hat{y}_l$$
+
+- **Target Assignment per Layer:**
+  - Layer $0$ target: $y_{target}^{(0)} = y_{true}$
+  - Layer $l > 0$ target: $y_{target}^{(l)} = y_{target}^{(l-1)} - \hat{y}_{l-1}$ (the remaining residual error)
+
+- **Local Layer Error:**
+  $$e_l = \hat{y}_l - y_{target}^{(l)}$$
+
+### 3. Local Layer Weight Updates
+
+Each layer updates its weights $W_l$ and its local prediction head $(w_{out}^{(l)}, b_{out}^{(l)})$ strictly using its own local residual error $e_l$:
+
+1. **Local Goodness/Representation Update ($W_l$):**
+   $$d_l = e_l \cdot 2.0 \cdot h_{acts}^{(l)} \odot \mathbb{I}(z^{(l)} > 0)$$
+   $$\text{If } \|d_l\|_2 > \text{GRAD\_CLIP}, \quad d_l \leftarrow d_l \cdot \frac{\text{GRAD\_CLIP}}{\|d_l\|_2}$$
+   $$W_l \leftarrow W_l - \text{LR\_FO} \cdot (h_{in}^{(l)} \otimes d_l)$$
+
+2. **Local Output Head Update ($w_{out}^{(l)}, b_{out}^{(l)}$):**
+   $$e_c = \text{clip}(e_l, -\text{GRAD\_CLIP}, \text{GRAD\_CLIP})$$
+   $$w_{out}^{(l)} \leftarrow w_{out}^{(l)} - \text{LR\_OUT} \cdot e_c \cdot h_{out\_norm}^{(l)}$$
+   $$b_{out}^{(l)} \leftarrow b_{out}^{(l)} - \text{LR\_OUT} \cdot e_c$$
+
+---
 
 ## Implementation Instructions
 
-1. Extend the PyTorch layer class to include a local `nn.Linear(hidden_dim, 1)` for scalar prediction.
-2. Modify the forward method to output both the normalized activations $z^{(l)}$ (for the next layer) and the local prediction $\hat{y}_l$.
-3. Modify the training loop to track and update the residuals $r_l$ sequentially.
-4. Adapt the loss function to combine the contrastive FF loss and the local MSE prediction loss.
+1. **Refactor Initialization (`__init__`):**
+   - Account for skip connections when sizing weight matrices $W_l$. Layer $l > 0$ receives $\text{size}(h_{acts}^{(l-1)}) + \text{size}(x_{norm})$ dimensions.
+   - Replace single `self.w_out` and `self.b_out` with lists of local heads: `self.w_out_list` and `self.b_out_list` (one pair per hidden layer $l$).
+
+2. **Refactor Forward & Predict (`_forward` & `predict`):**
+   - Update `_forward(x)` to compute local layer predictions $\hat{y}_l$ for all layers, return the total sum $\hat{y}_{final} = \sum \hat{y}_l$, as well as lists of layer inputs, activations, pre-activations, and local predictions.
+
+3. **Refactor Training Step (`train_sample`):**
+   - Sequentially compute the residual error $e_l$ for layer $l$.
+   - Update $W_l$, $w_{out}^{(l)}$, and $b_{out}^{(l)}$ immediately using $e_l$ before calculating the target for layer $l+1$.
+
+4. **Preserve NumPy Paradigms & APIs:**
+   - Do not introduce PyTorch or external ML frameworks; keep pure NumPy.
+   - Maintain the existing script structure, dataset loading routines, benchmarking logic, plotting functions, and command-line arguments in `forward_once_regression_multiple.py`.
+
+---
 
 ## Code Style & Integration Guidelines
 
-- **Strict Adherence to Existing Code:** Use the existing Forward-Forward codebase in the workspace as your architectural foundation.
-- Mirror the existing codebase's coding style, class structures, and PyTorch idioms.
-- The modifications should blend seamlessly into the existing `train.py` and `predict.py` logic, maintaining dataset modularity.
+- **Strict File Alignment:** Work directly within `forward_once_regression_multiple.py`.
+- **Formatting:** Retain existing helper functions (`l2_norm`, `relu`, `bias_norm`).
+- **Reproducibility:** Maintain `SEED = 42` and `np.random.default_rng(SEED)` initializations.
