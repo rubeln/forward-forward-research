@@ -32,7 +32,7 @@ from forward_forward_fourier_regression import (
 )
 
 OUT_DIR = "results"
-N_RUNS = 5
+N_RUNS = 10
 
 
 def _split_and_scale(X, y, seed):

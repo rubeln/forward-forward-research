@@ -58,13 +58,16 @@ LR = 1e-3
 MAX_EP = 200
 BATCH_SIZE = 128
 SPLIT = 0.20
-NEG_MODE = "perturb"   # "uniform": y_neg ~ U[y_min, y_max]; "perturb": y_true + noise
+NEG_MODE = "farthest"   # "uniform": y_neg ~ U[y_min, y_max]; "perturb": y_true + noise;
+                       # "farthest": grid candidate with max fingerprint distance (deterministic)
 PERTURB_STD = 0.5      # stddev of the perturbation noise (standardized target units)
 # NOTE: "perturb" (near-miss negatives) converges noticeably better than "uniform" in
 # practice -- pure uniform negatives become trivially distinguishable from x's true
 # target within a few epochs, after which the per-layer logistic loss stops providing a
 # useful gradient and grid-search MSE can drift upward with further training.
-GRID_K = 300           # number of candidate y-values scanned at inference time
+# "farthest" is deterministic (no RNG): instead of a near-miss or a random draw, it
+# picks whichever grid candidate's phi(y) is *provably* most distant from phi(y_true).
+GRID_K = 100           # number of candidate y-values scanned at inference time
 EVAL_EVERY = 10        # log/monitor MSE every N epochs (subsampled for speed)
 EVAL_SUBSAMPLE = 512   # max rows used for the periodic monitoring pass
 
@@ -218,17 +221,32 @@ def ff_local_loss(goodness_pos_layers, goodness_neg_layers, theta=THETA, gamma=G
     return loss
 
 
-def sample_negative_targets(y_true, y_min, y_max, mode=NEG_MODE, perturb_std=PERTURB_STD):
+def sample_negative_targets(y_true, y_min, y_max, mode=NEG_MODE, perturb_std=PERTURB_STD,
+                            encoder=None, grid_k=GRID_K):
     """Draw negative targets y_neg for each y_true in the batch.
 
     "uniform": y_neg ~ Uniform(y_min, y_max) (independent of y_true).
     "perturb": y_neg = y_true + noise, clamped to [y_min, y_max].
+    "farthest": deterministic hard-negative mining -- scan a grid of candidates and,
+    for each y_true, pick the candidate whose *encoded fingerprint* phi(y_k) is
+    farthest (L2) from phi(y_true). Requires encoder since periodicity of the Fourier
+    features means the farthest value in raw y-space is not necessarily the farthest
+    in fingerprint space.
     """
     if mode == "uniform":
         return torch.empty_like(y_true).uniform_(y_min, y_max)
     elif mode == "perturb":
         y_neg = y_true + torch.randn_like(y_true) * perturb_std
         return y_neg.clamp(y_min, y_max)
+    elif mode == "farthest":
+        if encoder is None:
+            raise ValueError("mode='farthest' requires encoder= to compare fingerprints")
+        y_grid = torch.linspace(y_min, y_max, grid_k, device=y_true.device)
+        phi_true = encoder(y_true)              # (B, d_y)
+        phi_grid = encoder(y_grid)               # (K, d_y)
+        dist = torch.cdist(phi_true, phi_grid)   # (B, K)
+        farthest_idx = dist.argmax(dim=1)
+        return y_grid[farthest_idx]
     raise ValueError(f"unknown NEG_MODE: {mode!r}")
 
 
@@ -295,9 +313,6 @@ def run_experiment(X, y, dname, oname,
     print(f"  [Forward-Forward Fourier] {tag}")
 
     loss_hist, mse_hist = [], []
-    best_test_mse = float("inf")
-    best_state = None
-    best_epoch = 0
     for ep in range(1, epochs + 1):
         perm = torch.randperm(n, device=device)
         epoch_loss = 0.0
@@ -305,7 +320,8 @@ def run_experiment(X, y, dname, oname,
             batch_idx = perm[start:start + batch_size]
             xb = X_tr_t[batch_idx]
             yb = y_tr_t[batch_idx]
-            yb_neg = sample_negative_targets(yb, y_min, y_max, mode=neg_mode)
+            yb_neg = sample_negative_targets(yb, y_min, y_max, mode=neg_mode,
+                                             encoder=encoder, grid_k=grid_k)
 
             z0_pos = torch.cat([xb, encoder(yb)], dim=1)
             z0_neg = torch.cat([xb, encoder(yb_neg)], dim=1)
@@ -334,20 +350,7 @@ def run_experiment(X, y, dname, oname,
             print(f"    ep {ep:>3d}/{epochs}  loss={epoch_loss:.4f}  "
                   f"TrainMSE~={train_mse:.4f}  TestMSE={test_mse:.4f}")
 
-            if test_mse < best_test_mse:
-                best_test_mse = test_mse
-                best_epoch = ep
-                best_state = copy.deepcopy(model.state_dict())
-
-    # ── Restore best checkpoint (by full test-set MSE) instead of the last epoch ──
-    # Test MSE is not monotonically decreasing over training (goodness-based FF
-    # training can drift after it plateaus), so keeping whichever epoch scored best
-    # is more reliable than always keeping the final epoch's weights.
-    if best_state is not None:
-        model.load_state_dict(best_state)
-    print(f"  -> Best checkpoint: epoch {best_epoch}/{epochs}  (Test MSE={best_test_mse:.4f})")
-
-    # ── Final full evaluation (of the restored best checkpoint) ─────────
+    # ── Final full evaluation (of the final epoch) ─────────
     y_grid = torch.linspace(y_min, y_max, grid_k, device=device)
     pred_te = predict_grid_search(model, encoder, X_te_t, y_grid)
     final_mse = torch.mean((pred_te - y_te_t) ** 2).item()
@@ -367,7 +370,6 @@ def run_experiment(X, y, dname, oname,
     eps_m = [e for e, _, _ in mse_hist]
     ax2.plot(eps_m, [m for _, m, _ in mse_hist], label="Train MSE (subsample)", color="#3a86ff")
     ax2.plot(eps_m, [m for _, _, m in mse_hist], label="Test MSE (full)", color="#3a86ff", ls="--")
-    ax2.axvline(best_epoch, color="#2ca02c", ls=":", lw=1.5, label=f"Best epoch ({best_epoch})")
     ax2.set_xlabel("Epoch"); ax2.set_ylabel("MSE (standardized targets)")
     ax2.set_title("Grid-search inference MSE"); ax2.legend(); ax2.grid(True, alpha=0.3)
     plt.tight_layout()
@@ -397,8 +399,6 @@ def run_experiment(X, y, dname, oname,
         "grid_k": grid_k,
         "dataset": dname,
         "output": oname,
-        "best_epoch": best_epoch,
-        "best_test_mse": best_test_mse,
     }
     torch.save(checkpoint, model_path)
     print(f"  -> Model saved: {model_path}")
@@ -454,7 +454,7 @@ def add_arguments():
     ap.add_argument("--theta", type=float, default=THETA, help="goodness threshold")
     ap.add_argument("--gamma", type=float, default=GAMMA, help="logistic-loss steepness")
     ap.add_argument("--grid_k", type=int, default=GRID_K, help="number of grid-search candidates at inference")
-    ap.add_argument("--neg_mode", type=str, default=NEG_MODE, choices=["uniform", "perturb"])
+    ap.add_argument("--neg_mode", type=str, default=NEG_MODE, choices=["uniform", "perturb", "farthest"])
     return ap.parse_args()
 
 

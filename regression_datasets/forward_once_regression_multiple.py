@@ -23,7 +23,7 @@ Abhaengigkeiten:
     pip install numpy scikit-learn matplotlib pandas openpyxl xlrd
 """
 
-import io, os, zipfile, urllib.request
+import argparse, copy, io, os, pickle, zipfile, urllib.request
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -49,6 +49,10 @@ B1, B2    = 0.9, 0.999
 EPS_ADAM  = 1e-8
 
 OUT_DIR   = "results_comparison"
+MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
+
+VALID_MODES = ("forward_once",) # "adam"
+MODES = list(VALID_MODES)  # default: train both; override via --modes
 
 
 # ─── Hilfsfunktionen ────────────────────────────────────────────────────────
@@ -260,6 +264,18 @@ def load_superconductivity():
     except Exception as e:
         print(f"  Superconductivity: Fallback synthetisch ({e})")
         return _synth(5000, 81)   # reduzierte Groesse fuer Geschwindigkeit
+    
+    
+def load_california_housing():
+    """8 Features | Ziel: Medianhaeuserpreise (MedHouseVal, in $100,000s)"""
+    try:
+        from sklearn.datasets import fetch_california_housing
+        d = fetch_california_housing()
+        print("  California Housing: geladen via sklearn.datasets")
+        return d.data.astype(np.float64), d.target.astype(np.float64)
+    except Exception as e:
+        print(f"  California Housing: Fallback synthetisch ({e})")
+        return _synth(20640, 8)
 
 
 def load_concrete():
@@ -355,11 +371,14 @@ def load_auto_mpg():
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
 def run_experiment(X: np.ndarray, y: np.ndarray,
-                   dname: str, oname: str):
+                   dname: str, oname: str, modes=MODES):
     """
-    Trainiert Forward-Once und Adam je MAX_EP Episoden auf einem Datensatz
-    und speichert einen Vergleichs-PNG-Plot.
+    Trainiert die in `modes` gewaehlten Modelle ("forward_once", "adam", oder beide)
+    je MAX_EP Episoden auf einem Datensatz und speichert einen Vergleichs-PNG-Plot.
     """
+    unknown = set(modes) - set(VALID_MODES)
+    if unknown:
+        raise ValueError(f"unknown mode(s) {unknown}; choices: {VALID_MODES}")
     rng    = np.random.default_rng(SEED)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
@@ -380,58 +399,74 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     print(f"\n  Architektur : {arch}  |  n_train={len(X_tr)}  n_test={len(X_te)}")
 
-    # ── Forward-Once ──────────────────────────────────────────────────────
-    fo     = ForwardOnceRegressor(in_sz)
     fo_tr_hist, fo_te_hist = [], []
-    rng_fo = np.random.default_rng(SEED + 1)
+    ad_tr_hist, ad_te_hist = [], []
+    best_fo_test_mse, best_fo_epoch, best_fo_state = float("inf"), 0, None
+    best_ad_test_mse, best_ad_epoch, best_ad_state = float("inf"), 0, None
 
-    print(f"\n  [Forward-Once] {tag}")
-    for ep in range(1, MAX_EP + 1):
-        perm = rng_fo.permutation(len(X_tr))
-        for i in perm:
-            fo.train_sample(X_tr[i], y_trs[i])
-        pt = np.array([fo.predict(x) for x in X_tr])
-        pv = np.array([fo.predict(x) for x in X_te])
-        fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
-        fo_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
-        if ep == 1 or ep % 50 == 0:
-            print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={fo_tr_hist[-1]:.4f}"
-                  f"  Test={fo_te_hist[-1]:.4f}")
+    # ── Forward-Once ──────────────────────────────────────────────────────
+    if "forward_once" in modes:
+        fo     = ForwardOnceRegressor(in_sz)
+        rng_fo = np.random.default_rng(SEED + 1)
+
+        print(f"\n  [Forward-Once] {tag}")
+        for ep in range(1, MAX_EP + 1):
+            perm = rng_fo.permutation(len(X_tr))
+            for i in perm:
+                fo.train_sample(X_tr[i], y_trs[i])
+            pt = np.array([fo.predict(x) for x in X_tr])
+            pv = np.array([fo.predict(x) for x in X_te])
+            fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
+            fo_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
+            if fo_te_hist[-1] < best_fo_test_mse:
+                best_fo_test_mse, best_fo_epoch = fo_te_hist[-1], ep
+                best_fo_state = copy.deepcopy(fo)
+            if ep == 1 or ep % 50 == 0:
+                print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={fo_tr_hist[-1]:.4f}"
+                      f"  Test={fo_te_hist[-1]:.4f}")
+        print(f"  -> Forward-Once best checkpoint: epoch {best_fo_epoch}/{MAX_EP}"
+              f"  (Test MSE={best_fo_test_mse:.4f})")
 
     # ── Adam ──────────────────────────────────────────────────────────────
-    ad      = AdamRegressor(in_sz)
-    ad_tr_hist, ad_te_hist = [], []
-    rng_ad  = np.random.default_rng(SEED + 1)   # gleiche Reihenfolge wie FO
+    if "adam" in modes:
+        ad      = AdamRegressor(in_sz)
+        rng_ad  = np.random.default_rng(SEED + 1)   # gleiche Reihenfolge wie FO
 
-    print(f"\n  [Adam] {tag}")
-    for ep in range(1, MAX_EP + 1):
-        perm = rng_ad.permutation(len(X_tr))
-        for i in perm:
-            ad.train_sample(X_tr[i], y_trs[i])
-        pt = np.array([ad.predict(x) for x in X_tr])
-        pv = np.array([ad.predict(x) for x in X_te])
-        ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
-        ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
-        if ep == 1 or ep % 50 == 0:
-            print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
-                  f"  Test={ad_te_hist[-1]:.4f}")
+        print(f"\n  [Adam] {tag}")
+        for ep in range(1, MAX_EP + 1):
+            perm = rng_ad.permutation(len(X_tr))
+            for i in perm:
+                ad.train_sample(X_tr[i], y_trs[i])
+            pt = np.array([ad.predict(x) for x in X_tr])
+            pv = np.array([ad.predict(x) for x in X_te])
+            ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
+            ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
+            if ad_te_hist[-1] < best_ad_test_mse:
+                best_ad_test_mse, best_ad_epoch = ad_te_hist[-1], ep
+                best_ad_state = copy.deepcopy(ad)
+            if ep == 1 or ep % 50 == 0:
+                print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
+                      f"  Test={ad_te_hist[-1]:.4f}")
+        print(f"  -> Adam best checkpoint: epoch {best_ad_epoch}/{MAX_EP}"
+              f"  (Test MSE={best_ad_test_mse:.4f})")
 
-    # ── Plot ──────────────────────────────────────────────────────────────
+    # ── Plot (only the trained mode(s)) ───────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
     eps = list(range(1, MAX_EP + 1))
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    fig.suptitle(f"Forward-Once vs. Adam  –  {dname}  ({oname})",
-                 fontsize=13, fontweight="bold")
+    title = " vs. ".join("Forward-Once" if m == "forward_once" else "Adam" for m in modes)
+    fig.suptitle(f"{title}  –  {dname}  ({oname})", fontsize=13, fontweight="bold")
 
-    ax.plot(eps, fo_tr_hist, color="#3a86ff", lw=1.8,
-            label="Forward-Once  Train")
-    ax.plot(eps, fo_te_hist, color="#3a86ff", lw=1.8, ls="--",
-            label="Forward-Once  Test")
-    ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8,
-            label="Adam  Train")
-    ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--",
-            label="Adam  Test")
+    info_lines = []
+    if "forward_once" in modes:
+        ax.plot(eps, fo_tr_hist, color="#3a86ff", lw=1.8, label="Forward-Once  Train")
+        ax.plot(eps, fo_te_hist, color="#3a86ff", lw=1.8, ls="--", label="Forward-Once  Test")
+        info_lines.append(f"FO   final  Train={fo_tr_hist[-1]:.4f}  Test={fo_te_hist[-1]:.4f}")
+    if "adam" in modes:
+        ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8, label="Adam  Train")
+        ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--", label="Adam  Test")
+        info_lines.append(f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
 
     ax.set_xlabel("Episode", fontsize=11)
     ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
@@ -440,9 +475,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
-    info = (f"FO   final  Train={fo_tr_hist[-1]:.4f}  Test={fo_te_hist[-1]:.4f}\n"
-            f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
-    ax.text(0.02, 0.97, info, transform=ax.transAxes, fontsize=8.5, va="top",
+    ax.text(0.02, 0.97, "\n".join(info_lines), transform=ax.transAxes, fontsize=8.5, va="top",
             bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.9))
 
     plt.tight_layout()
@@ -452,31 +485,55 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     plt.close()
     print(f"\n  -> Plot gespeichert: {fname}")
 
+    # ── Save best (lowest test-MSE) checkpoints for the trained mode(s) ──
+    os.makedirs(MODELS_DIR, exist_ok=True)
+    if "forward_once" in modes:
+        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once.pkl")
+        with open(fo_path, "wb") as f:
+            pickle.dump(best_fo_state, f)
+        print(f"  -> Forward-Once Modell gespeichert: {fo_path}")
+
+    if "adam" in modes:
+        ad_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_adam.pkl")
+        with open(ad_path, "wb") as f:
+            pickle.dump(best_ad_state, f)
+        print(f"  -> Adam Modell gespeichert: {ad_path}")
+
 
 # ─── Hauptprogramm ───────────────────────────────────────────────────────────
 
-def main():
+def main(args):
     os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(MODELS_DIR, exist_ok=True)
+
+    modes = [m.strip() for m in args.modes.split(",")]
+    unknown = set(modes) - set(VALID_MODES)
+    if unknown:
+        raise ValueError(f"unknown mode(s) {unknown}; choices: {VALID_MODES}")
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [
-        ("Diabetes",          load_diabetes,          ["Progress"]),
-        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
-    ]
+    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
+    # DATASETS = [
+    #     ("Diabetes",          load_diabetes,          ["Progress"]),
+    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    # ]
 
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")
     print(f"  Architektur : input -> {' -> '.join(str(h) for h in HIDDEN)} -> 1")
     print(f"  Episoden    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
-    print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}")
-    print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}")
+    print(f"  Modi        : {modes}")
+    if "forward_once" in modes:
+        print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}")
+    if "adam" in modes:
+        print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}")
     print(f"  Ausgabe     : {OUT_DIR}/")
     print("=" * 62)
 
@@ -488,9 +545,9 @@ def main():
         # Mehrdimensionale Ausgabe: ein Netz pro Ausgabe
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
             for oi, oname in enumerate(onames):
-                run_experiment(X, Y[:, oi], dname, oname)
+                run_experiment(X, Y[:, oi], dname, oname, modes=modes)
         else:
-            run_experiment(X, Y, dname, onames[0])
+            run_experiment(X, Y, dname, onames[0], modes=modes)
 
     print(f"\n{'='*62}")
     print("  Alle Experimente abgeschlossen.")
@@ -498,5 +555,15 @@ def main():
     print("=" * 62)
 
 
+def add_arguments():
+    ap = argparse.ArgumentParser(
+        prog="forward_once_regression_multiple",
+        description="Train Forward-Once and/or Adam regressors per dataset.")
+    ap.add_argument("--modes", type=str, default=",".join(MODES),
+                    help=f"comma-separated modes to train: {', '.join(VALID_MODES)} "
+                         f"(default: {','.join(MODES)})")
+    return ap.parse_args()
+
+
 if __name__ == "__main__":
-    main()
+    main(add_arguments())

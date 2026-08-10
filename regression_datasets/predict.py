@@ -1,22 +1,25 @@
 """
 predict.py – Forward-Once vs. Adam metrics evaluation
 ======================================================
-Companion script to forward_once_regression_multiple_optimized_LR.py.
+Companion script for the model-training scripts in this directory
+(forward_once_regression_multiple.py and forward_once_regression_multiple_optimized_LR.py).
+Both save their best (lowest test-MSE) checkpoints to trained_models/<dataset>_<output>_<mode>.pkl
+(mode in "forward_once"/"adam"), so this script only needs symbols that are identical in both
+modules (ForwardOnceRegressor/AdamRegressor/loaders) -- pickle.load() itself resolves each
+object's class from whichever module actually trained/saved it, regardless of which one this
+file imports from below.
 
-That script trains Forward-Once and Adam on each dataset once and only plots
-the MSE curves over the training epochs. This script instead repeats the
-same training recipe (same architecture, same per-dataset optimized
-Forward-Once learning rates, same Adam hyperparameters) N_RUNS times per
-dataset/output combination, computes MAE/MSE on the held-out test split
-(denormalized back to the original target scale) for each run, and writes a
-metrics_<mode>.csv per dataset/output/mode with one row per run plus a final
-"mean" row -- mirroring ff_playground/src/predict.py's metrics_<mode>.csv
-output style.
+Those scripts train Forward-Once (and, for forward_once_regression_multiple.py, also Adam) on
+each dataset once and only plot the MSE curves over the training epochs. This script instead
+repeats the same train/test split recipe N_RUNS times per dataset/output combination, computes
+MAE/MSE on the held-out test split (denormalized back to the original target scale) for each
+run, and writes a metrics_<mode>.csv per dataset/output/mode with one row per run plus a final
+"mean" row -- mirroring ff_playground/src/predict.py's metrics_<mode>.csv output style.
 
 Usage:
     python3 predict.py
     python3 predict.py --runs 5 --epochs 200
-    python3 predict.py --datasets Diabetes,Airfoil --modes forward_once
+    python3 predict.py --datasets Diabetes,Airfoil --modes forward_once,adam
 """
 
 import argparse
@@ -27,12 +30,12 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from forward_once_regression_multiple_optimized_LR import (
-    SEED, MAX_EP, SPLIT, LR_FO_DEF, LR_OUT_DEF, DATASET_LR, MODELS_DIR,
+from forward_once_regression_multiple import (
+    SEED, MAX_EP, SPLIT, MODELS_DIR,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
-    load_bike_sharing, load_auto_mpg, load_appliances_energy
+    load_bike_sharing, load_auto_mpg
 )
 
 OUT_DIR = "results_comparison_optimized_LR"
@@ -57,7 +60,6 @@ DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
     #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
     #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
     #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
-    #     ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
     # ]
 
 
@@ -144,7 +146,6 @@ def main(args):
         if dataset_filter and dname not in dataset_filter:
             continue
 
-        lr_fo_opt, lr_out_opt = DATASET_LR.get(dname, (LR_FO_DEF, LR_OUT_DEF))
         print(f"\n{'=' * 62}\n  Dataset: {dname}\n{'=' * 62}")
         X, Y = loader()
 

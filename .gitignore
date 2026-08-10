@@ -8,3 +8,5 @@ triplets/*
 *.png
 Saves/Superconductivity/*
 regression_datasets/results_comparison_optimized_LR/*
+*/results_comparison/
+*/trained_models/
