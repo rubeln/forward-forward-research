@@ -1,0 +1,11 @@
+Dataset,Standard_MAE,Progressive_MAE,MAE_Winner,MAE_Diff,Standard_MSE,Progressive_MSE,MSE_Winner,MSE_Diff,Overall_Winner
+Airfoil_Sound_Pressure,3.829669,3.200915,Progressive,0.628754,23.613292,17.651202,Progressive,5.962090,Progressive
+Auto_MPG_MPG,2.715024,1.979403,Progressive,0.735621,14.278048,6.913438,Progressive,7.364610,Progressive
+Bike_Sharing_Count,87.151119,84.152295,Progressive,2.998824,15045.944041,13897.420378,Progressive,1148.523663,Progressive
+California_Housing_MedHouseVal,0.447794,0.428231,Progressive,0.019564,0.395334,0.359700,Progressive,0.035635,Progressive
+Concrete_Compressive_Strength,0.619000,0.502195,Progressive,0.116805,0.697711,0.431648,Progressive,0.266064,Progressive
+Diabetes_Progress,43.921554,40.777838,Progressive,3.143716,3003.551286,2692.029966,Progressive,311.521321,Progressive
+Energy_Efficiency_Cooling_Load,0.727752,0.587981,Progressive,0.139772,0.974415,0.611508,Progressive,0.362907,Progressive
+Energy_Efficiency_Heating_Load,0.947647,0.653135,Progressive,0.294513,1.529265,0.772544,Progressive,0.756721,Progressive
+Superconductivity_Critical_Temp,16.756261,12.433381,Progressive,4.322880,512.709424,305.847293,Progressive,206.862131,Progressive
+Wine_Quality_Quality,0.484297,0.482732,Progressive,0.001566,0.425514,0.411403,Progressive,0.014111,Progressive

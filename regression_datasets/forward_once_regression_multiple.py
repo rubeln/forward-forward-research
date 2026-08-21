@@ -513,17 +513,17 @@ def main(args):
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
-    # DATASETS = [
-    #     ("Diabetes",          load_diabetes,          ["Progress"]),
-    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
-    # ]
+    DATASETS = [
+        ("Diabetes",          load_diabetes,          ["Progress"]),
+        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+        ("California_Housing", load_california_housing, ["MedHouseVal"])
+    ]
 
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")
