@@ -14,12 +14,18 @@ Architektur (gleich fuer Forward-Once und Adam):
     input -> 64 -> 32 -> 16 -> 1  (ReLU versteckt, linearer Ausgang)
 
 Forward-Once: Progressive Residual Regression (Predictive Coding) mit Input Skip
-              Connections -- siehe ../.prompts/progr_residual_regression.md. Statt
-              eines globalen Fehlers und einer einzigen Ausgabe am Ende bekommt jede
-              versteckte Schicht einen eigenen lokalen Vorhersage-Kopf und lernt, das
-              Residuum zu erklaeren, das die vorherige Schicht uebrig gelassen hat;
-              tiefere Schichten sehen zusaetzlich per Skip Connection die rohen
-              Eingabefeatures x (siehe ForwardOnceRegressor unten).
+              Connections -- siehe ../.prompts/progr_residual_regression.md -- kombiniert
+              mit einer echten Hinton Forward-Forward Kontrastivregel (siehe
+              ../.prompts/ff_with_progr_res_regression.md). Jede Schicht bekommt weiterhin
+              ihr eigenes progressives Residualziel und einen eigenen lokalen linearen
+              Vorhersage-Kopf (Delta-Regel, siehe ForwardOnceRegressor unten), aber die
+              Repraesentationsgewichte W[l] werden nicht mehr per analytischer
+              Delta-Regel aktualisiert. Stattdessen bekommt jede Schicht einen positiven
+              Durchlauf (richtiges Residualziel in die Eingabe eingespeist), dessen
+              Goodness (Summe der quadrierten Aktivierungen) ueber eine Schwelle THETA
+              maximiert wird, und einen negativen Durchlauf (verfaelschtes Residualziel,
+              siehe make_negative_targets()), dessen Goodness unter THETA minimiert wird
+              -- rein lokal pro Schicht, ohne Backprop durch die Schichten.
 Adam:         Standard-Backpropagation mit Adam-Optimierer (lr=1e-3)
 
 Plots:  results_comparison/<Datensatz>_<Ausgabe>_mse.png
@@ -44,10 +50,17 @@ HIDDEN    = [64, 32, 16]   # Versteckte Schichten (identisch fuer FO & Adam)
 MAX_EP    = 200
 SPLIT     = 0.20
 
-# Forward-Once
-LR_FO     = 0.8e-3
-LR_OUT    = 0.8e-2
+# Forward-Once (Forward-Forward Kontrastivregel fuer W[l])
+LR_FO     = 0.8e-2   # Lernrate fuer die kontrastive W[l]-Aktualisierung
+LR_OUT    = 0.8e-2   # Lernrate der lokalen linearen Ausgangs-Koepfe (Delta-Regel, unveraendert)
 GRAD_CLIP = 1.0
+THETA     = 2.0      # Goodness-Schwellwert theta (gemeinsam fuer alle Schichten)
+GAMMA     = 1.0      # Steilheit der logistischen FF-Verlustfunktion
+BATCH_SIZE = 32       # Minibatch-Groesse; noetig, damit Negativbeispiele (siehe
+                     # make_negative_targets) sinnvolle Batch-Statistiken/-Shuffles nutzen koennen
+NEG_MODE  = "noise"   # "noise": Gauss-Rauschen skaliert mit std(batch); "shuffle": Residualziele
+                     # werden ueber den Batch permutiert (siehe make_negative_targets)
+NOISE_SCALE = 0.5     # Rauschstaerke relativ zu std(r_target) des aktuellen Batches/Schicht
 
 # Adam
 ADAM_LR   = 1e-3
@@ -74,40 +87,99 @@ def bias_norm(h: np.ndarray) -> np.ndarray:
     return l2_norm(np.append(h, 1.0))
 
 
+# ─── Negative-Target Generation (Focus 1, siehe ../.prompts/ff_with_progr_res_regression.md) ──
+
+def sigmoid(x: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+def make_negative_targets(r_true: np.ndarray, mode: str = NEG_MODE,
+                          noise_scale: float = NOISE_SCALE,
+                          rng: np.random.Generator = None) -> np.ndarray:
+    """
+    Builds the negative residual targets r_negative for one layer's current batch of
+    true progressive residual targets r_true (shape (B,)). Continuous regression has
+    no discrete label to swap, so this mirrors the *pairing* idea in
+    ff_playground/src/createPairs.py's createLabeledPairs() -- there every sample is
+    re-paired with a mismatched sample's target to build a negative/contrastive
+    example -- applied to the scalar residual target instead of raw feature rows:
+
+      "noise":   r_negative = r_true + Gauss-Rauschen, dessen Standardabweichung
+                 dynamisch mit std(r_true) des aktuellen Batches skaliert -- da die
+                 Residuen in tieferen Schichten schrumpfen, schrumpft das injizierte
+                 Rauschen automatisch mit.
+      "shuffle": r_negative = eine zufaellige Permutation von r_true ueber den Batch,
+                 d.h. jede Zeile bekommt das Residualziel einer *anderen* Zeile
+                 zugewiesen -- die Kontinuierliche-Ziel-Entsprechung von
+                 createLabeledPairs()'s ueber-Kreuz-Paarung, die die Korrelation
+                 zwischen Eingabe x und Zielresiduum komplett aufbricht.
+    """
+    rng = rng or np.random.default_rng()
+    if mode == "noise":
+        std = float(np.std(r_true)) + 1e-8
+        return r_true + rng.normal(0.0, noise_scale * std, size=r_true.shape)
+    elif mode == "shuffle":
+        return r_true[rng.permutation(len(r_true))]
+    raise ValueError(f"unknown NEG_MODE: {mode!r}; choices: 'noise', 'shuffle'")
+
+
 # ─── Forward-Once Regressor ─────────────────────────────────────────────────
 
 class ForwardOnceRegressor:
     """
     Progressive Residual Regression (Predictive Coding) with Input Skip Connections
-    (see ../.prompts/progr_residual_regression.md), parametrisiert ueber in_size:
+    (see ../.prompts/progr_residual_regression.md) trained with a true Hinton
+    Forward-Forward contrastive rule for the representation weights W[l] (see
+    ../.prompts/ff_with_progr_res_regression.md), parametrisiert ueber in_size:
 
       Architektur:  in_size -> 64 -> 32 -> 16  (jede Schicht besitzt einen eigenen
       lokalen linearen Vorhersage-Kopf; es gibt keine gemeinsame Ausgangsschicht --
-      die Endvorhersage ist die Summe aller lokalen Vorhersagen).
+      die Endvorhersage ist die Summe aller lokalen Vorhersagen). Unveraendert
+      gegenueber der reinen Delta-Regel-Variante:
 
       Input Skip Connections: x_norm = bias_norm(x) wird einmal berechnet und bei
       jeder Schicht l > 0 zusaetzlich zur vorherigen Aktivierung mit eingespeist:
           h_in^(0)   = x_norm
           h_in^(l>0) = bias_norm(concat[h_acts^(l-1), x_norm]))
-      So behalten auch tiefe Schichten direkten Zugriff auf die rohen Eingabe-
-      features, statt nur auf das, was die vorherige Schicht durchgelassen hat.
 
       Progressive Residuen: statt eines global geteilten Fehlers bekommt jede
       Schicht ihr eigenes Zielresiduum -- was die vorherigen Schichten schon erklaert
       haben, wird abgezogen, bevor die naechste Schicht dran ist:
           y_target^(0)   = y_true
           y_target^(l>0) = y_target^(l-1) - yhat_(l-1)
-          e_l = yhat_l - y_target^(l)
       Die Endvorhersage ist die Summe aller lokalen Vorhersagen: yhat = sum_l yhat_l.
 
-      Update pro Schicht l (rein lokal, kein Backprop durch die Schichten):
-        Repraesentation W[l]:
-          d_l = e_l * 2 * h_acts^(l) * relu'(z^(l))   (clip auf GRAD_CLIP)
-          W[l] -= LR_FO * outer(h_in^(l), d_l)
-        Lokaler Ausgangs-Kopf (linear, Delta-Lernregel):
+      Lokaler Ausgangs-Kopf (linear, Delta-Lernregel, unveraendert):
+          e_l = yhat_l - y_target^(l)
           yhat_l = w_out_list[l] . bias_norm(h_acts^(l)) + b_out_list[l]
           w_out_list[l] -= LR_OUT * clip(e_l) * bias_norm(h_acts^(l))
           b_out_list[l] -= LR_OUT * clip(e_l)
+
+      NEU -- Forward-Forward Kontrastivregel fuer W[l] (ersetzt die alte analytische
+      Delta-Regel-Aktualisierung von W[l]): jede Schicht bekommt eine eigene, um den
+      Zielskalar erweiterte Eingabe, d.h. das Residualziel wird als zusaetzliche
+      "Pseudo-Einheit" an h_in^(l) angehaengt, bevor die Vorwaertsaktivierung berechnet
+      wird (daher hat W[l] eine Eingabezeile mehr als in der reinen Skip-Connection-
+      Variante). Der *kanonische* Durchlauf (der die Aktivierung liefert, die an die
+      naechste Schicht, den Ausgangs-Kopf und predict() weitergereicht wird) haelt
+      diesen Zielkanal konstant auf 0 -- sowohl beim Training als auch bei der
+      Inferenz, wo das wahre Residuum ohnehin unbekannt ist -- sodass Vorhersage und
+      Skip-Connections vollkommen unveraendert bleiben.
+
+      Fuer die W[l]-Aktualisierung selbst laeuft zusaetzlich, rein lokal je Schicht:
+        Positiver Durchlauf (Zielkanal = wahres Residuum r_target^(l)):
+          z_pos = append(h_in^(l), r_target^(l)) @ W[l];  h_pos = relu(z_pos)
+          G_pos = sum(h_pos^2)                              (Goodness)
+        Negativer Durchlauf (Zielkanal = verfaelschtes r_negative^(l), siehe
+        make_negative_targets()):
+          z_neg = append(h_in^(l), r_negative^(l)) @ W[l];  h_neg = relu(z_neg)
+          G_neg = sum(h_neg^2)
+        Kontrastiver logistischer Verlust (soll G_pos > THETA, G_neg < THETA):
+          L = softplus(-GAMMA*(G_pos-THETA)) + softplus(GAMMA*(G_neg-THETA))
+        W[l] wird per Gradientenabstieg auf L aktualisiert (kein Backprop durch
+        andere Schichten -- der Gradient bleibt vollstaendig lokal in W[l]):
+          W[l] -= LR_FO * mean_batch[ outer(aug_pos, GAMMA*(sigmoid(G_pos-THETA)-1)*2*h_pos*relu'(z_pos))
+                                     + outer(aug_neg, GAMMA*sigmoid(G_neg-THETA)*2*h_neg*relu'(z_neg)) ]
     """
 
     def __init__(self, in_size: int):
@@ -115,6 +187,7 @@ class ForwardOnceRegressor:
         self.in_size = in_size
         self.sizes = [in_size] + HIDDEN        # z.B. [10, 64, 32, 16]
         self.nh    = len(self.sizes) - 1
+        self.neg_rng = np.random.default_rng(SEED + 7)  # RNG fuer make_negative_targets()
         self.W: list = []
         self.w_out_list: list = []
         self.b_out_list: list = []
@@ -123,6 +196,7 @@ class ForwardOnceRegressor:
                 fi = in_size + 1                        # x_norm = bias_norm(x)
             else:
                 fi = self.sizes[l] + in_size + 2         # bias_norm(concat[h_acts^(l-1), x_norm])
+            fi += 1                                      # + 1 fuer den angehaengten Zielkanal (FF)
             fo = self.sizes[l + 1]
             self.W.append(rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi))
             out_in = fo + 1                              # + bias-as-neuron fuer den Kopf
@@ -130,11 +204,13 @@ class ForwardOnceRegressor:
             self.b_out_list.append(0.0)
 
     def _forward(self, x: np.ndarray):
+        """Kanonischer Durchlauf: Zielkanal konstant 0 (Ziel unbekannt/nicht genutzt) --
+        identisch bei Training (fuer Ausgangs-Kopf & naechste Schicht) und Inferenz."""
         x_norm = bias_norm(x)   # skip-connection source, reused at every layer l > 0
         h_ins, acts, zs, h_out_norms, y_locals = [], [], [], [], []
         for l in range(self.nh):
             h_in = x_norm if l == 0 else bias_norm(np.concatenate([acts[l - 1], x_norm]))
-            z = h_in @ self.W[l]
+            z = np.append(h_in, 0.0) @ self.W[l]
             h = relu(z)
             h_out_norm = bias_norm(h)
             y_l = float(np.dot(self.w_out_list[l], h_out_norm) + self.b_out_list[l])
@@ -150,24 +226,65 @@ class ForwardOnceRegressor:
     def predict(self, x: np.ndarray) -> float:
         return self._forward(x)[0]
 
-    def train_sample(self, x: np.ndarray, y_true: float):
-        _, acts, zs, h_ins, h_out_norms, y_locals = self._forward(x)
-        y_target = float(y_true)
+    def train_batch(self, X_batch: np.ndarray, y_batch: np.ndarray):
+        """
+        One Forward-Forward training step over a minibatch (true two-pass Hinton FF,
+        see class docstring): a positive pass pushes each layer's goodness above THETA
+        for the real progressive residual target, a negative pass pushes it below
+        THETA for a corrupted target (make_negative_targets()) -- purely local per
+        layer, no gradient ever crosses a layer boundary.
+        """
+        B = len(X_batch)
+        all_h_ins = [[] for _ in range(self.nh)]
+        all_targets = [[] for _ in range(self.nh)]   # r_target^(l) per sample
+
+        # ── canonical pass per sample: collect h_in^(l)/r_target^(l), update the
+        #    local output heads with the usual delta rule (progressive residual
+        #    bookkeeping is unchanged) ──
+        for b in range(B):
+            _, _, _, h_ins, h_out_norms, y_locals = self._forward(X_batch[b])
+            y_target = float(y_batch[b])
+            for l in range(self.nh):
+                all_h_ins[l].append(h_ins[l])
+                all_targets[l].append(y_target)
+
+                e = y_locals[l] - y_target
+                ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
+                self.w_out_list[l] -= LR_OUT * ec * h_out_norms[l]
+                self.b_out_list[l] -= LR_OUT * ec
+
+                y_target -= y_locals[l]   # remaining residual for the next layer
+
+        # ── Forward-Forward contrastive update of W[l], one layer at a time ──
         for l in range(self.nh):
-            e = y_locals[l] - y_target
+            r_true = np.asarray(all_targets[l])
+            r_neg = make_negative_targets(r_true, rng=self.neg_rng)
+            grad_acc = np.zeros_like(self.W[l])
 
-            rmask = (zs[l] > 0.0).astype(np.float64)
-            d     = e * 2.0 * acts[l] * rmask
-            dn    = np.linalg.norm(d)
-            if dn > GRAD_CLIP:
-                d *= GRAD_CLIP / dn
-            self.W[l] -= LR_FO * np.outer(h_ins[l], d)
+            for b in range(B):
+                h_in = all_h_ins[l][b]
 
-            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
-            self.w_out_list[l] -= LR_OUT * ec * h_out_norms[l]
-            self.b_out_list[l] -= LR_OUT * ec
+                aug_pos = np.append(h_in, r_true[b])
+                z_pos = aug_pos @ self.W[l]
+                h_pos = relu(z_pos)
+                g_pos = float(np.sum(h_pos ** 2))
+                s_pos = sigmoid(GAMMA * (g_pos - THETA))
+                d_pos = GAMMA * (s_pos - 1.0) * 2.0 * h_pos * (z_pos > 0.0)
+                grad_acc += np.outer(aug_pos, d_pos)
 
-            y_target -= y_locals[l]   # remaining residual for the next layer
+                aug_neg = np.append(h_in, r_neg[b])
+                z_neg = aug_neg @ self.W[l]
+                h_neg = relu(z_neg)
+                g_neg = float(np.sum(h_neg ** 2))
+                s_neg = sigmoid(GAMMA * (g_neg - THETA))
+                d_neg = GAMMA * s_neg * 2.0 * h_neg * (z_neg > 0.0)
+                grad_acc += np.outer(aug_neg, d_neg)
+
+            grad = grad_acc / B
+            gn = np.linalg.norm(grad)
+            if gn > GRAD_CLIP:
+                grad *= GRAD_CLIP / gn
+            self.W[l] -= LR_FO * grad
 
 
 # ─── Adam Backprop Regressor ─────────────────────────────────────────────────
@@ -414,6 +531,8 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     """
     Trainiert die in `modes` gewaehlten Modelle ("forward_once", "adam", oder beide)
     je MAX_EP Episoden auf einem Datensatz und speichert einen Vergleichs-PNG-Plot.
+    Forward-Once wird dabei minibatchweise (BATCH_SIZE) per Forward-Forward-
+    Kontrastivregel trainiert (siehe ForwardOnceRegressor.train_batch()).
     """
     unknown = set(modes) - set(VALID_MODES)
     if unknown:
@@ -451,8 +570,9 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
         print(f"\n  [Forward-Once] {tag}")
         for ep in range(1, MAX_EP + 1):
             perm = rng_fo.permutation(len(X_tr))
-            for i in perm:
-                fo.train_sample(X_tr[i], y_trs[i])
+            for start in range(0, len(perm), BATCH_SIZE):
+                batch_idx = perm[start:start + BATCH_SIZE]
+                fo.train_batch(X_tr[batch_idx], y_trs[batch_idx])
             pt = np.array([fo.predict(x) for x in X_tr])
             pv = np.array([fo.predict(x) for x in X_te])
             fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
@@ -553,14 +673,14 @@ def main(args):
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
     DATASETS = [
-        ("Diabetes",          load_diabetes,          ["Progress"]),
-        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+        # ("Diabetes",          load_diabetes,          ["Progress"]),
+        # ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+        # ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+        # ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+        # ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+        # ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+        # ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+        # ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
         ("California_Housing", load_california_housing, ["MedHouseVal"])
     ]
 
@@ -570,7 +690,8 @@ def main(args):
     print(f"  Episoden    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Modi        : {modes}")
     if "forward_once" in modes:
-        print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}")
+        print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}  theta={THETA}  gamma={GAMMA}"
+              f"  batch_size={BATCH_SIZE}  neg_mode={NEG_MODE}")
     if "adam" in modes:
         print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}")
     print(f"  Ausgabe     : {OUT_DIR}/")

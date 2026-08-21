@@ -50,15 +50,15 @@ MODES = ["forward_once"]
 # instead of silently re-evaluating an old, stale model for a dataset that
 # hasn't been retrained in a while.
 DATASETS = [
-    ("California_Housing", load_california_housing, ["MedHouseVal"]),
-    ("Diabetes",          load_diabetes,          ["Progress"]),
-    ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-    ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-    ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-    ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-    ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-    ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ("California_Housing", load_california_housing, ["MedHouseVal"])
+    # ("Diabetes",          load_diabetes,          ["Progress"]),
+    # ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+    # ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+    # ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+    # ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+    # ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+    # ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+    # ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
 ]
 
 
