@@ -4,9 +4,11 @@ Save/
 .idea/
 */.venv/
 triplets/*
-*/results/*
+results/
 *.png
 Saves/Superconductivity/*
-regression_datasets/results_comparison_optimized_LR/*
-*/results_comparison/
+results_comparison/
+results_comparison_optimized_LR/
+data/
+models/
 */trained_models/

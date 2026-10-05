@@ -163,7 +163,8 @@ class ForwardOnceRegressor:
                 d *= GRAD_CLIP / dn
             self.W[l] -= LR_FO * np.outer(h_ins[l], d)
 
-            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
+            # Local head update 
+            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP) # Außreisserwerte auszuschließen
             self.w_out_list[l] -= LR_OUT * ec * h_out_norms[l]
             self.b_out_list[l] -= LR_OUT * ec
 

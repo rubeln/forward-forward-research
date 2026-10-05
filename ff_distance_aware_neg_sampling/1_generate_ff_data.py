@@ -1,0 +1,310 @@
+"""
+1_generate_ff_data.py – Distance-Aware Negative Sampling: Dataset Generation
+=============================================================================
+Companion script #1 (of 2) for the Forward-Forward regressor described in
+../.prompts/distance_aware_negative_sampling.md. Loads each dataset using the
+exact same loaders/imports/scaling recipe as
+regression_datasets/forward_once_regression_multiple.py, then builds static
+Positive/Negative splits for layer-wise Forward-Forward goodness training:
+
+  Positive:  (x_i, y_i)                          -- the true sample
+  Negative:  (x_i, y_i + Delta), (x_i, y_i - Delta)
+             Delta = 1.0 * std(y_train)  (per dataset/output, computed on the
+             standardized training targets -- see generate_ff_dataset())
+
+Both X and y are standardized (StandardScaler / mean-std) exactly like the
+Forward-Once script, so the network never sees raw units; run 2_train_ff_regression.py
+next, which loads the .npz files written here. Each dataset/output combination
+gets its own data/<dataset>_<output>_ff.npz containing X_train, y_train_pos,
+y_train_neg, X_test, y_test (plus y_mean/y_std/delta so
+2_train_ff_regression.py can report MSE/R^2 on the original target scale).
+
+Usage:
+    python3 1_generate_ff_data.py
+    python3 1_generate_ff_data.py --datasets California_Housing,Diabetes
+    python3 1_generate_ff_data.py --delta_factor 1.5
+"""
+
+import argparse, io, os, zipfile, urllib.request
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
+# ─── Seed & Hyperparameter ──────────────────────────────────────────────────
+
+SEED   = 42
+np.random.seed(SEED)
+
+SPLIT        = 0.20
+DELTA_FACTOR = 1.0   # Delta = delta_factor * std(y_train) (standardized space)
+
+DATA_DIR = "data"
+
+
+# ─── Synthetischer Fallback ──────────────────────────────────────────────────
+
+def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
+    """Lineare Regression mit Gauss-Rauschen als synthetischer Fallback."""
+    rng = np.random.default_rng(SEED)
+    X = rng.standard_normal((n, p))
+    W = rng.standard_normal((p, q))
+    Y = X @ W + rng.standard_normal((n, q)) * noise
+    return X, Y.ravel() if q == 1 else Y
+
+
+# ─── Datensatz-Loader (identisch zu regression_datasets/forward_once_regression_multiple.py) ──
+
+def _fetch(url: str) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def load_diabetes():
+    """10 Features | Ziel: Krankheitsverlauf (skaliert)"""
+    try:
+        from sklearn.datasets import load_diabetes as _ld
+        d = _ld()
+        print("  Diabetes: geladen via sklearn.datasets")
+        return d.data.astype(np.float64), d.target.astype(np.float64)
+    except Exception as e:
+        print(f"  Diabetes: Fallback synthetisch ({e})")
+        return _synth(442, 10)
+
+
+def load_energy_efficiency():
+    """8 Features | Ziele: Heating Load (Y1), Cooling Load (Y2)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/00242/ENB2012_data.xlsx")
+    try:
+        import pandas as pd
+        df = pd.read_excel(io.BytesIO(_fetch(url)), engine="openpyxl")
+        X  = df.iloc[:, :8].values.astype(np.float64)
+        Y  = df.iloc[:, 8:10].values.astype(np.float64)
+        print("  Energy Efficiency: geladen via UCI")
+        return X, Y
+    except Exception as e:
+        print(f"  Energy Efficiency: Fallback synthetisch ({e})")
+        return _synth(768, 8, q=2)
+
+
+def load_superconductivity():
+    """81 Features | Ziel: Kritische Temperatur"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/00464/superconduct.zip")
+    try:
+        import pandas as pd
+        zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
+        with zf.open("train.csv") as f:
+            df = pd.read_csv(f)
+        X = df.iloc[:, :-1].values.astype(np.float64)
+        y = df.iloc[:, -1].values.astype(np.float64)
+        print("  Superconductivity: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Superconductivity: Fallback synthetisch ({e})")
+        return _synth(5000, 81)   # reduzierte Groesse fuer Geschwindigkeit
+
+
+def load_california_housing():
+    """8 Features | Ziel: Medianhaeuserpreise (MedHouseVal, in $100,000s)"""
+    try:
+        from sklearn.datasets import fetch_california_housing
+        d = fetch_california_housing()
+        print("  California Housing: geladen via sklearn.datasets")
+        return d.data.astype(np.float64), d.target.astype(np.float64)
+    except Exception as e:
+        print(f"  California Housing: Fallback synthetisch ({e})")
+        return _synth(20640, 8)
+
+
+def load_concrete():
+    """8 Features | Ziel: Druckfestigkeit (MPa)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/concrete/compressive/Concrete_Data.xls")
+    try:
+        import pandas as pd
+        df = pd.read_excel(io.BytesIO(_fetch(url)), engine="xlrd")
+        X  = df.iloc[:, :8].values.astype(np.float64)
+        y  = df.iloc[:, 8].values.astype(np.float64)
+        print("  Concrete: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Concrete: Fallback synthetisch ({e})")
+        return _synth(1030, 8)
+
+
+def load_airfoil():
+    """5 Features | Ziel: Schalldruckpegel (dB)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/00291/airfoil_self_noise.dat")
+    try:
+        import pandas as pd
+        df = pd.read_csv(io.BytesIO(_fetch(url)), sep="\t", header=None)
+        X  = df.iloc[:, :5].values.astype(np.float64)
+        y  = df.iloc[:, 5].values.astype(np.float64)
+        print("  Airfoil: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Airfoil: Fallback synthetisch ({e})")
+        return _synth(1503, 5)
+
+
+def load_wine_quality():
+    """11 Features | Ziel: Weinqualitaet (0-10)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/wine-quality/winequality-red.csv")
+    try:
+        import pandas as pd
+        df = pd.read_csv(io.BytesIO(_fetch(url)), sep=";")
+        X  = df.iloc[:, :11].values.astype(np.float64)
+        y  = df.iloc[:, 11].values.astype(np.float64)
+        print("  Wine Quality: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Wine Quality: Fallback synthetisch ({e})")
+        return _synth(1599, 11)
+
+
+def load_bike_sharing():
+    """12 Features | Ziel: Anzahl Fahrradverleihungen (cnt)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/00275/Bike-Sharing-Dataset.zip")
+    try:
+        import pandas as pd
+        zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
+        with zf.open("hour.csv") as f:
+            df = pd.read_csv(f)
+        feats = ["season", "yr", "mnth", "hr", "holiday", "weekday",
+                 "workingday", "weathersit", "temp", "atemp", "hum", "windspeed"]
+        X = df[feats].values.astype(np.float64)
+        y = df["cnt"].values.astype(np.float64)
+        print("  Bike Sharing: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Bike Sharing: Fallback synthetisch ({e})")
+        return _synth(17379, 12)
+
+
+def load_auto_mpg():
+    """7 Features | Ziel: Kraftstoffverbrauch (mpg)"""
+    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
+           "/auto-mpg/auto-mpg.data")
+    try:
+        import pandas as pd
+        cols = ["mpg", "cylinders", "displacement", "horsepower", "weight",
+                "acceleration", "model_year", "origin", "car_name"]
+        df = pd.read_csv(io.BytesIO(_fetch(url)), sep=r"\s+",
+                         names=cols, na_values="?")
+        df = df.drop(columns=["car_name"]).dropna()
+        feat_cols = ["cylinders", "displacement", "horsepower", "weight",
+                     "acceleration", "model_year", "origin"]
+        X = df[feat_cols].values.astype(np.float64)
+        y = df["mpg"].values.astype(np.float64)
+        print("  Auto MPG: geladen via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Auto MPG: Fallback synthetisch ({e})")
+        return _synth(392, 7)
+
+
+# ─── Positive/Negative Split Generation ──────────────────────────────────────
+
+def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
+                        delta_factor: float = DELTA_FACTOR) -> str:
+    """Same 80/20 split + StandardScaler/target-standardization run_experiment(), 
+    then adds two Distance-Aware negatives per training sample and writes a .npz 
+    to data/."""
+    rng    = np.random.default_rng(SEED)
+    idx    = rng.permutation(len(X))
+    n_test = int(len(X) * SPLIT)
+    X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
+    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+
+    sc   = StandardScaler()
+    X_tr = sc.fit_transform(X_tr)
+    X_te = sc.transform(X_te)
+    ym   = y_tr.mean()
+    ys   = y_tr.std() + 1e-8
+    y_trs = (y_tr - ym) / ys
+    y_tes = (y_te - ym) / ys
+
+    # Delta = delta_factor * std(y_train), measured in the same standardized
+    # units the rest of the pipeline operates in (raw-unit datasets with a
+    # wide target range therefore still get a proportionally wide raw-unit
+    # margin, since ys itself already captures that scale).
+    # Two negative samples; One perturbed upward and one downward per positive sample.
+    delta = delta_factor * float(y_trs.std())
+    y_train_neg = np.stack([y_trs + delta, y_trs - delta], axis=1)  # (n_train, 2)
+
+    os.makedirs(DATA_DIR, exist_ok=True)
+    safe_oname = oname.replace(" ", "_")
+    fname = os.path.join(DATA_DIR, f"{dname}_{safe_oname}_ff.npz")
+    np.savez(fname,
+             X_train=X_tr, y_train_pos=y_trs, y_train_neg=y_train_neg,
+             X_test=X_te, y_test=y_tes,
+             y_mean=ym, y_std=ys, delta=delta)
+    print(f"  -> {dname}/{oname}: n_train={len(X_tr)}  n_test={len(X_te)}  "
+          f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={delta_factor})")
+    print(f"     saved: {fname}")
+    return fname
+
+
+# ─── Hauptprogramm ───────────────────────────────────────────────────────────
+
+def main(args):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    dataset_filter = {n.strip() for n in args.datasets.split(",")} if args.datasets else None
+
+    # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
+    # Bei mehrdimensionalen Ausgaben: ein separates .npz pro Ausgabe
+    DATASETS = [
+        ("California_Housing", load_california_housing, ["MedHouseVal"]),
+        ("Diabetes",          load_diabetes,          ["Progress"]),
+        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ]
+
+    print("=" * 62)
+    print("  Distance-Aware Negative Sampling -- Dataset Generation")
+    print(f"  Delta       : {args.delta_factor} * std(y_train)  (standardisiert)")
+    print(f"  Test-Anteil : {SPLIT*100:.0f} %")
+    print(f"  Ausgabe     : {DATA_DIR}/")
+    print("=" * 62)
+
+    for dname, loader, onames in DATASETS:
+        if dataset_filter and dname not in dataset_filter:
+            continue
+        print(f"\n{'='*62}\n  Datensatz: {dname}  (Ausgaben: {onames})\n{'='*62}")
+        X, Y = loader()
+        # Mehrdimensionale Ausgabe: ein .npz pro Ausgabe
+        if isinstance(Y, np.ndarray) and Y.ndim == 2:
+            for oi, oname in enumerate(onames):
+                generate_ff_dataset(X, Y[:, oi], dname, oname, delta_factor=args.delta_factor)
+        else:
+            generate_ff_dataset(X, Y, dname, onames[0], delta_factor=args.delta_factor)
+
+    print(f"\n{'='*62}")
+    print("  Alle Datensaetze generiert.")
+    print(f"  Ausgabe in: {DATA_DIR}/")
+    print("=" * 62)
+
+
+def add_arguments():
+    ap = argparse.ArgumentParser(
+        prog="1_generate_ff_data",
+        description="Generate Positive/Negative Forward-Forward regression datasets "
+                    "via Distance-Aware Negative Sampling.")
+    ap.add_argument("--datasets", type=str, default=None,
+                    help="comma-separated subset of dataset names to generate (default: all)")
+    ap.add_argument("--delta_factor", type=float, default=DELTA_FACTOR,
+                    help=f"margin Delta = delta_factor * std(y_train) (default: {DELTA_FACTOR})")
+    return ap.parse_args()
+
+
+if __name__ == "__main__":
+    main(add_arguments())
