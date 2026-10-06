@@ -40,7 +40,7 @@ from forward_once_regression_multiple import (
 
 OUT_DIR = "results_comparison_optimized_LR"
 N_RUNS = 5
-MODES = ["forward_once"]
+MODES = ["adam"]
 
 # All known datasets. _load_model() looks up trained_models/ for each entry and
 # skips (with a warning) any dataset/output whose .pkl isn't present -- so this

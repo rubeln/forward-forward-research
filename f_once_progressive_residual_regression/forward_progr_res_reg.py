@@ -57,7 +57,7 @@ EPS_ADAM  = 1e-8
 OUT_DIR   = "results_comparison"
 MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
 
-VALID_MODES = ("forward_once",) # "adam"
+VALID_MODES = ("adam", ) # "adam"
 MODES = list(VALID_MODES)  # default: train both; override via --modes
 
 
@@ -112,9 +112,9 @@ class ForwardOnceRegressor:
 
     def __init__(self, in_size: int):
         rng = np.random.default_rng(SEED)
-        self.in_size = in_size
-        self.sizes = [in_size] + HIDDEN        # z.B. [10, 64, 32, 16]
-        self.nh    = len(self.sizes) - 1
+        self.in_size = in_size # number of input features
+        self.sizes = [in_size] + HIDDEN        # z.B. [8, 64, 32, 16]
+        self.nh    = len(self.sizes) - 1 # number of hidden layers
         self.W: list = []
         self.w_out_list: list = []
         self.b_out_list: list = []
@@ -153,18 +153,18 @@ class ForwardOnceRegressor:
     def train_sample(self, x: np.ndarray, y_true: float):
         _, acts, zs, h_ins, h_out_norms, y_locals = self._forward(x)
         y_target = float(y_true)
-        for l in range(self.nh):
+        for l in range(self.nh): # for l in range of number of hidden layers
             e = y_locals[l] - y_target
 
-            rmask = (zs[l] > 0.0).astype(np.float64)
+            rmask = (zs[l] > 0.0).astype(np.float64) # ReLU derivative
             d     = e * 2.0 * acts[l] * rmask
             dn    = np.linalg.norm(d)
             if dn > GRAD_CLIP:
                 d *= GRAD_CLIP / dn
             self.W[l] -= LR_FO * np.outer(h_ins[l], d)
 
-            # Local head update 
-            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP) # Außreisserwerte auszuschließen
+            # Local head update
+            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP) # Außreisserwerte ausschließen
             self.w_out_list[l] -= LR_OUT * ec * h_out_norms[l]
             self.b_out_list[l] -= LR_OUT * ec
 

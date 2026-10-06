@@ -8,8 +8,9 @@ import os
 from pathlib import Path
 
 # Directories containing the results
-standard_dir = Path("/data/sfsf/private_workspace/forward-forward-research/regression_datasets/results_comparison_optimized_LR")
-progressive_dir = Path("/data/sfsf/private_workspace/forward-forward-research/ff_progressive_residual_regression/results_comparison_optimized_LR")
+standard_dir = Path("regression_datasets/results_comparison_optimized_LR")
+# progressive_dir = Path("ff_distance_aware_neg_sampling/results")
+progressive_dir = Path("f_once_progressive_residual_regression/results_comparison_optimized_LR")
 
 # Get all CSV files from progressive dir (these exist in both)
 progressive_files = sorted([f for f in progressive_dir.glob("*.csv")])
@@ -94,7 +95,7 @@ progressive_overall_wins = sum(1 for r in results if r["Overall_Winner"] == "Pro
 overall_ties = sum(1 for r in results if r["Overall_Winner"] == "Tie")
 
 # Save results
-output_file = Path("/data/sfsf/private_workspace/forward-forward-research/algorithm_comparison.csv")
+output_file = Path("algorithm_comparison.csv")
 with open(output_file, 'w', newline='') as f:
     writer = csv.DictWriter(f, fieldnames=[
         "Dataset", "Standard_MAE", "Progressive_MAE", "MAE_Winner", "MAE_Diff",
@@ -106,7 +107,7 @@ with open(output_file, 'w', newline='') as f:
 print(f"\nDetailed comparison saved to: {output_file}")
 
 # Save summary
-summary_file = Path("/data/sfsf/private_workspace/forward-forward-research/algorithm_comparison_summary.csv")
+summary_file = Path("algorithm_comparison_summary.csv")
 summary_data = [
     ["Metric", "Standard Wins", "Progressive Wins", "Ties"],
     ["MAE", standard_mae_wins, progressive_mae_wins, mae_ties],

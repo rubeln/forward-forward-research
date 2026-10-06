@@ -34,7 +34,7 @@ from sklearn.preprocessing import StandardScaler
 SEED      = 42
 np.random.seed(SEED)
 
-HIDDEN    = [64, 32, 16]   # Versteckte Schichten (identisch fuer FO & Adam)
+HIDDEN    = [72, 40, 24]   # Versteckte Schichten (identisch fuer FO & Adam)
 MAX_EP    = 200
 SPLIT     = 0.20
 

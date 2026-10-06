@@ -9,8 +9,12 @@ Positive/Negative splits for layer-wise Forward-Forward goodness training:
 
   Positive:  (x_i, y_i)                          -- the true sample
   Negative:  (x_i, y_i + Delta), (x_i, y_i - Delta)
-             Delta = 1.0 * std(y_train)  (per dataset/output, computed on the
-             standardized training targets -- see generate_ff_dataset())
+             Delta = delta_factor * std(y_train)  (per dataset/output, computed
+             on the standardized training targets -- see generate_ff_dataset()).
+             delta_factor defaults to an adaptive, per-dataset/output value
+             derived from the coefficient of variation (1 / (1 + CV), clamped
+             to [CV_FACTOR_MIN, CV_FACTOR_MAX]); pass --delta_factor to use a
+             fixed value for all datasets instead.
 
 Both X and y are standardized (StandardScaler / mean-std) exactly like the
 Forward-Once script, so the network never sees raw units; run 2_train_ff_regression.py
@@ -35,9 +39,17 @@ SEED   = 42
 np.random.seed(SEED)
 
 SPLIT        = 0.20
-DELTA_FACTOR = 1.0   # Delta = delta_factor * std(y_train) (standardized space)
+CV_FACTOR_MIN = 0.5  # clamp bounds for the CV-adaptive delta_factor
+CV_FACTOR_MAX = 1.5
 
 DATA_DIR = "data"
+
+
+def adaptive_delta_factor(y_tr: np.ndarray) -> float:
+    """delta_factor = 1 / (1 + CV), CV = std/|mean| of the raw (unstandardized)
+    training targets, clamped to [CV_FACTOR_MIN, CV_FACTOR_MAX]."""
+    cv = y_tr.std() / (abs(y_tr.mean()) + 1e-8)
+    return float(np.clip(1.0 / (1.0 + cv), CV_FACTOR_MIN, CV_FACTOR_MAX))
 
 
 # ─── Synthetischer Fallback ──────────────────────────────────────────────────
@@ -210,10 +222,11 @@ def load_auto_mpg():
 # ─── Positive/Negative Split Generation ──────────────────────────────────────
 
 def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
-                        delta_factor: float = DELTA_FACTOR) -> str:
+                        delta_factor: float = None) -> str:
     """Same 80/20 split + StandardScaler/target-standardization run_experiment(), 
     then adds two Distance-Aware negatives per training sample and writes a .npz 
-    to data/."""
+    to data/. If delta_factor is None, it is derived per dataset/output from the
+    coefficient of variation of the standardized training targets."""
     rng    = np.random.default_rng(SEED)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
@@ -227,6 +240,10 @@ def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
     ys   = y_tr.std() + 1e-8
     y_trs = (y_tr - ym) / ys
     y_tes = (y_te - ym) / ys
+
+    auto_factor = delta_factor is None
+    if auto_factor:
+        delta_factor = adaptive_delta_factor(y_tr)
 
     # Delta = delta_factor * std(y_train), measured in the same standardized
     # units the rest of the pipeline operates in (raw-unit datasets with a
@@ -243,8 +260,9 @@ def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
              X_train=X_tr, y_train_pos=y_trs, y_train_neg=y_train_neg,
              X_test=X_te, y_test=y_tes,
              y_mean=ym, y_std=ys, delta=delta)
+    factor_note = f"{delta_factor:.4f} (auto/CV)" if auto_factor else f"{delta_factor}"
     print(f"  -> {dname}/{oname}: n_train={len(X_tr)}  n_test={len(X_te)}  "
-          f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={delta_factor})")
+          f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={factor_note})")
     print(f"     saved: {fname}")
     return fname
 
@@ -269,9 +287,11 @@ def main(args):
         ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
     ]
 
+    delta_desc = (f"{args.delta_factor} * std(y_train)" if args.delta_factor is not None
+                  else "auto (1 / (1 + CV), per dataset/output)")
     print("=" * 62)
     print("  Distance-Aware Negative Sampling -- Dataset Generation")
-    print(f"  Delta       : {args.delta_factor} * std(y_train)  (standardisiert)")
+    print(f"  Delta       : {delta_desc}  (standardisiert)")
     print(f"  Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Ausgabe     : {DATA_DIR}/")
     print("=" * 62)
@@ -301,8 +321,10 @@ def add_arguments():
                     "via Distance-Aware Negative Sampling.")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names to generate (default: all)")
-    ap.add_argument("--delta_factor", type=float, default=DELTA_FACTOR,
-                    help=f"margin Delta = delta_factor * std(y_train) (default: {DELTA_FACTOR})")
+    ap.add_argument("--delta_factor", type=float, default=None,
+                    help="margin Delta = delta_factor * std(y_train); if omitted, it is "
+                         "derived per dataset/output from the coefficient of variation "
+                         f"(clamped to [{CV_FACTOR_MIN}, {CV_FACTOR_MAX}])")
     return ap.parse_args()
 
 

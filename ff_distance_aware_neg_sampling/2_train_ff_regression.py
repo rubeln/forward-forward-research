@@ -4,27 +4,20 @@
 Companion script #2 (of 2), see ../.prompts/distance_aware_negative_sampling.md.
 Loads the Positive/Negative .npz splits written by 1_generate_ff_data.py and trains
 a pure-NumPy, layer-wise Forward-Forward regressor -- no PyTorch/backprop, and (per
-task instructions) no Adam-style backprop baseline network either, unlike
-regression_datasets/forward_once_regression_multiple.py's AdamRegressor.
+task instructions).
 
 Algorithm (see DistanceAwareFFRegressor below for the full derivation):
-  1. Label embedding + Input Skip Connections: layer 0's input is L2-normalized
-     concat([x, y]), once for the true positive y and once per Distance-Aware
-     negative y (y +/- Delta). Every deeper layer l>0 additionally re-injects the
-     raw input x alongside the previous (frozen) layer's activation -- borrowed
-     from f_once_progressive_residual_regression/forward_progr_res_reg.py's
-     ForwardOnceRegressor -- so depth doesn't erase access to the raw features.
+  1. Label embedding: layer 0's input is L2-normalized concat([x, y]), once for
+     the true positive y and once per Distance-Aware negative y (y +/- Delta).
   2. Layer-wise Goodness training: each hidden layer l is trained for
      EPOCHS_PER_LAYER epochs of per-sample SGD on the logistic goodness loss
          L = softplus(-(G_pos - theta)) + sum_k softplus(G_neg_k - theta),   G = sum(h**2)
-     then frozen; its raw positive/negative activations (concatenated with x) become
-     the next layer's inputs (standard greedy FF layer-wise training).
-  3. Progressive Residual Readout: after all layers are frozen, X is forwarded once
-     more with the label slot zero-padded (no y leakage) to collect every layer's raw
-     activations, and each layer gets its own closed-form Ridge Regression head fit
-     on the residual left over from the shallower layers' predictions (also borrowed
-     from ForwardOnceRegressor's progressive residual regression) -- the final
-     prediction is the sum of every layer's local prediction.
+     then frozen; its (L2-normalized) raw positive/negative activations become the
+     next layer's inputs (standard greedy FF layer-wise training, Hinton-style).
+  3. Readout: after all layers are frozen, X is forwarded once more with the label
+     slot zero-padded (no y leakage) to collect every layer's raw activations,
+     which are concatenated into a single feature vector and fed to one closed-form
+     Ridge Regression head.
 
 Usage:
     python3 2_train_ff_regression.py
@@ -78,9 +71,9 @@ class DistanceAwareFFRegressor:
     """
     Layer-wise Forward-Forward regressor trained with Distance-Aware Negative
     Sampling. Layer 0 embeds the target directly into its input (label
-    embedding). Every deeper layer l>0 re-injects the raw input x alongside the
-    previous (frozen) layer's activation -- an Input Skip Connection so depth never 
-    loses direct access to the raw features (unlike classic Hinton-style greedy FF).
+    embedding); every deeper layer l>0 simply takes the previous (frozen)
+    layer's L2-normalized activation as its input -- classic Hinton-style
+    greedy FF, with no skip connections back to the raw input.
 
     Each layer l computes h = ReLU(a @ W_l) and is pushed to satisfy
         G = sum(h**2) > theta   for positive (true-label) inputs
@@ -91,12 +84,9 @@ class DistanceAwareFFRegressor:
     already 0 there).
 
     predict()/forward_layers_readout() never see y (the label slot is
-    zero-padded): Instead of a single Ridge head on the final layer,
-    every layer gets its own closed-form Ridge head (fit_readout()), fit
-    sequentially on whatever residual the shallower layers' heads left
-    unexplained -- the final prediction is the sum of every layer's local
-    prediction. Keeping the same "no backprop across
-    layers" property.
+    zero-padded): every hidden layer's raw activations are concatenated into a
+    single feature vector and fed to one closed-form Ridge head (fit_readout()),
+    keeping the "no backprop across layers" property.
     """
 
     def __init__(self, in_size: int, hidden=HIDDEN, theta: float = THETA, seed: int = SEED):
@@ -104,26 +94,20 @@ class DistanceAwareFFRegressor:
         self.hidden  = list(hidden)
         self.theta   = theta
         rng = np.random.default_rng(seed)
-        # layer 0: x + y label slot; layer l>0: previous layer's width + raw x (skip connection)
-        fan_in = [in_size + 1] + [h + in_size for h in self.hidden[:-1]]
+        fan_in = [in_size + 1] + self.hidden[:-1]   # layer 0: x + y label slot; layer l>0: previous layer's width
         self.W = [rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi)
                   for fi, fo in zip(fan_in, self.hidden)]
-        self.w_readout_list = [None] * len(self.hidden)   # set by fit_readout(), one per layer
+        self.w_readout = None   # set by fit_readout()
 
     def _layer0_inputs(self, X: np.ndarray, y_col: np.ndarray) -> np.ndarray:
         return _l2_norm_rows(np.concatenate([X, y_col.reshape(-1, 1)], axis=1))
-
-    def _skip_inputs(self, prev_act: np.ndarray, X: np.ndarray) -> np.ndarray:
-        """Layer l>0's input: previous (frozen) layer's raw activation, skip-
-        connected with the raw input x, L2-normalized together."""
-        return _l2_norm_rows(np.concatenate([prev_act, X], axis=1))
 
     def train(self, X_train: np.ndarray, y_train_pos: np.ndarray, y_train_neg: np.ndarray,
              lr: float = LR_FF, epochs_per_layer: int = EPOCHS_PER_LAYER,
              grad_clip: float = GRAD_CLIP, rng=None):
         """Greedy layer-wise training: train layer l, freeze it, forward both the
-        positive and every negative representation (re-injecting the raw input x
-        via the skip connection for l>0) to build layer l+1's inputs, repeat."""
+        positive and every negative representation to build layer l+1's inputs,
+        repeat."""
         if rng is None:
             rng = np.random.default_rng(SEED + 1)
 
@@ -138,16 +122,14 @@ class DistanceAwareFFRegressor:
                                         log_prefix=f"L{l + 1} ")
             print(f"  -> Layer {l + 1} frozen  (final mean_loss={final_loss:.4f})")
 
-            if l < len(self.W) - 1:   # freeze & forward (with skip connection) for the next layer
-                H_pos = relu(A_pos @ W)
-                H_neg_list = [relu(A_neg @ W) for A_neg in A_neg_list]
-                A_pos = self._skip_inputs(H_pos, X_train)
-                A_neg_list = [self._skip_inputs(H_neg, X_train) for H_neg in H_neg_list]
+            if l < len(self.W) - 1:   # freeze & forward for the next layer
+                A_pos = _l2_norm_rows(relu(A_pos @ W))
+                A_neg_list = [_l2_norm_rows(relu(A_neg @ W)) for A_neg in A_neg_list]
 
     def forward_layers_readout(self, X: np.ndarray) -> list:
         """Zero-padded (no label leakage) forward pass; returns every hidden
-        layer's raw (un-normalized) activations for the progressive residual
-        Ridge readout heads."""
+        layer's raw (un-normalized) activations for the concatenated Ridge
+        readout head."""
         y_zero = np.zeros(X.shape[0])
         A = self._layer0_inputs(X, y_zero)
         layer_acts = []
@@ -155,26 +137,20 @@ class DistanceAwareFFRegressor:
             H = relu(A @ W)
             layer_acts.append(H)
             if l < len(self.W) - 1:
-                A = self._skip_inputs(H, X)
+                A = _l2_norm_rows(H)
         return layer_acts
 
     def fit_readout(self, X_train: np.ndarray, y_train_pos: np.ndarray, ridge_lambda: float = RIDGE_LAMBDA):
-        """Progressive Residual Regression: fit each layer's Ridge head on the
-        residual left over by the shallower layers, in order."""
-        residual = y_train_pos.copy()
-        self.w_readout_list = []
-        for R in self.forward_layers_readout(X_train):
-            w = _ridge_fit(R, residual, ridge_lambda)
-            residual = residual - _ridge_predict(R, w)
-            self.w_readout_list.append(w)
+        """Fit a single closed-form Ridge head on the concatenation of every
+        hidden layer's raw activations (standard Hinton-style FF readout)."""
+        R = np.concatenate(self.forward_layers_readout(X_train), axis=1)
+        self.w_readout = _ridge_fit(R, y_train_pos, ridge_lambda)
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        if not self.w_readout_list or any(w is None for w in self.w_readout_list):
+        if self.w_readout is None:
             raise RuntimeError("fit_readout() must be called before predict()")
-        y_pred = np.zeros(X.shape[0])
-        for R, w in zip(self.forward_layers_readout(X), self.w_readout_list):
-            y_pred += _ridge_predict(R, w)
-        return y_pred
+        R = np.concatenate(self.forward_layers_readout(X), axis=1)
+        return _ridge_predict(R, self.w_readout)
 
 
 def _train_layer(W: np.ndarray, A_pos: np.ndarray, A_neg_list: list,
@@ -251,7 +227,7 @@ def _metrics(pred: np.ndarray, true: np.ndarray) -> tuple:
 
 def save_model(path: str, model: DistanceAwareFFRegressor):
     payload = {f"W_{l}": W for l, W in enumerate(model.W)}
-    payload.update({f"w_readout_{l}": w for l, w in enumerate(model.w_readout_list)})
+    payload["w_readout"] = model.w_readout
     payload["hidden"] = np.array(model.hidden)
     payload["theta"] = np.array(model.theta)
     payload["in_size"] = np.array(model.in_size)

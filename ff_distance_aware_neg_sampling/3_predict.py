@@ -95,7 +95,7 @@ def _load_model(dname, oname):
     model = DistanceAwareFFRegressor(
         int(payload["in_size"]), hidden=list(payload["hidden"]), theta=float(payload["theta"]))
     model.W = [payload[f"W_{l}"] for l in range(n_layers)]
-    model.w_readout_list = [payload[f"w_readout_{l}"] for l in range(n_layers)]
+    model.w_readout = payload["w_readout"]
     print(f"  [LOADED] {MODE} model from {model_path}")
     return model
 
