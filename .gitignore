@@ -10,5 +10,6 @@ Saves/Superconductivity/*
 results_comparison/
 results_comparison_optimized_LR/
 data/
+data_cache/
 models/
 */trained_models/
