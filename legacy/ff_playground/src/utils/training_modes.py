@@ -1,7 +1,7 @@
 import pandas as pd
 import torch as th
 
-from utils import contrastive
+from legacy.ff_playground.src.utils import contrastive
 
 
 def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3, lr_out=0.8e-2, grad_clip=1.0):

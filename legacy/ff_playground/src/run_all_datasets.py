@@ -27,7 +27,7 @@ import yaml
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(SCRIPT_DIR)
 
-from utils.datasets import APPROACH_NAMES, get_approach_name, get_output_names  # noqa: E402
+from legacy.ff_playground.src.utils.datasets import APPROACH_NAMES, get_approach_name, get_output_names  # noqa: E402
 
 BASE_CONFIG_PATH = os.path.join("..", "config.yml")
 TEMP_CONFIG_PATH = "config_run_all_datasets.yml"

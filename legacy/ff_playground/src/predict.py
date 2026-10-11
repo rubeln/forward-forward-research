@@ -7,8 +7,8 @@ import torch as th
 import yaml
 from sklearn.preprocessing import MinMaxScaler
 
-from utils import networkmodel
-from utils.datasets import get_approach_name, get_output_names, load_raw_dataset
+from legacy.ff_playground.src.utils import networkmodel
+from legacy.ff_playground.src.utils.datasets import get_approach_name, get_output_names, load_raw_dataset
 
 
 def get_target_scale(original_dataset_path):

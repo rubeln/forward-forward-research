@@ -29,13 +29,13 @@ import yaml
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(SCRIPT_DIR)
 
-from utils.networkmodel import SiameseNetworkNew  # noqa: E402
-from utils.training_modes import train, train_triplet, validate  # noqa: E402
-from utils.datasets import APPROACH_NAMES, get_approach_name, get_output_names  # noqa: E402
-from utils.dataset_lr import save_dataset_lr  # noqa: E402
+from legacy.ff_playground.src.utils.networkmodel import SiameseNetworkNew  # noqa: E402
+from legacy.ff_playground.src.utils.training_modes import train, train_triplet, validate  # noqa: E402
+from legacy.ff_playground.src.utils.datasets import APPROACH_NAMES, get_approach_name, get_output_names  # noqa: E402
+from legacy.ff_playground.src.utils.dataset_lr import save_dataset_lr  # noqa: E402
 # main.py's get_dataLoaders is reused as-is so the grid search sees the exact same
 # tuple/triplet/validation dataloaders that a real training run would use.
-from main import get_dataLoaders  # noqa: E402
+from legacy.ff_playground.src.main import get_dataLoaders  # noqa: E402
 
 BASE_CONFIG_PATH = os.path.join("..", "config.yml")
 RESULTS_DIR = "grid_search_results"

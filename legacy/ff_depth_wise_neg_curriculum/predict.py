@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from forward_depth_wise_curriculum import (
+from legacy.ff_depth_wise_neg_curriculum.forward_depth_wise_curriculum import (
     SEED, MAX_EP, SPLIT, MODELS_DIR, GRID_K,
     DepthWiseCurriculumFFRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
