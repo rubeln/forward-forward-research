@@ -53,9 +53,9 @@ def _split_and_scale(X, y, seed):
     return X_te, y_tes, ym, ys
 
 
-def _mae_mse(pred, true):
+def _mae_rmse(pred, true):
     err = pred - true
-    return float(np.mean(np.abs(err))), float(np.mean(err ** 2))
+    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
 
 
 def _load_checkpoint(dname, oname):
@@ -70,7 +70,7 @@ def _load_checkpoint(dname, oname):
 
 
 def run_once(model, encoder, device, grid_k, X, y, run):
-    """Evaluate a pre-trained model on a random test split, returning (MAE, MSE)
+    """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE)
     on the original target scale."""
     split_seed = SEED + run
     X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed)
@@ -81,7 +81,7 @@ def run_once(model, encoder, device, grid_k, X, y, run):
 
     pred_orig = pred * ys + ym
     true_orig = y_tes * ys + ym
-    return _mae_mse(pred_orig, true_orig)
+    return _mae_rmse(pred_orig, true_orig)
 
 
 def main(args):
@@ -108,26 +108,26 @@ def main(args):
         grid_k = checkpoint.get("grid_k", args.grid_k)
         X, y = loader()
 
-        list_mae, list_mse = [], []
+        list_mae, list_rmse = [], []
         for run in range(args.runs):
-            mae, mse = run_once(model, encoder, device, grid_k, X, y, run)
-            print(f"  [ff_fourier] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
+            mae, rmse = run_once(model, encoder, device, grid_k, X, y, run)
+            print(f"  [ff_fourier] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
             list_mae.append(mae)
-            list_mse.append(mse)
+            list_rmse.append(rmse)
 
-        df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
+        df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
         df.loc["mean"] = df.mean()
 
         metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_ff_fourier.csv")
         df.to_csv(metrics_path, index=True, index_label="index")
         print(f"  [ff_fourier] Metrics saved to {metrics_path} "
-              f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+              f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})")
 
 
 def add_arguments():
     ap = argparse.ArgumentParser(
         prog="predict",
-        description="Evaluate a pre-trained Forward-Forward Fourier regressor's MAE/MSE over multiple runs.")
+        description="Evaluate a pre-trained Forward-Forward Fourier regressor's MAE/RMSE over multiple runs.")
     ap.add_argument("--runs", type=int, default=N_RUNS,
                     help=f"number of repeated eval runs per dataset (default: {N_RUNS})")
     ap.add_argument("--grid_k", type=int, default=GRID_K,

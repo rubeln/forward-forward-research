@@ -41,6 +41,7 @@ np.random.seed(SEED)
 SPLIT        = 0.20
 CV_FACTOR_MIN = 0.5  # clamp bounds for the CV-adaptive delta_factor
 CV_FACTOR_MAX = 1.5
+CALIBRATION_HIDDEN = 64  # mirrors HIDDEN[0] in 2_train_ff_regression.py, used by adaptive_theta()
 
 DATA_DIR = "data"
 
@@ -50,6 +51,36 @@ def adaptive_delta_factor(y_tr: np.ndarray) -> float:
     training targets, clamped to [CV_FACTOR_MIN, CV_FACTOR_MAX]."""
     cv = y_tr.std() / (abs(y_tr.mean()) + 1e-8)
     return float(np.clip(1.0 / (1.0 + cv), CV_FACTOR_MIN, CV_FACTOR_MAX))
+
+
+def _l2_norm_rows(m: np.ndarray) -> np.ndarray:
+    return m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-8)
+
+
+def adaptive_theta(X_train: np.ndarray, y_train_pos: np.ndarray, y_train_neg: np.ndarray,
+                   seed: int = SEED) -> float:
+    """Calibrate a per-dataset goodness threshold theta: project the L2-normalized
+    layer-0 [x | y] inputs through a freshly He-initialized random layer of width
+    CALIBRATION_HIDDEN (matching 2_train_ff_regression.py's first-layer init), then
+    set theta to the midpoint between the resulting mean positive/negative goodness
+    (G = sum(ReLU(.)**2)). Layer 0's vector is L2-normalized, so the label column's
+    contribution -- and thus how naturally separable positive/negative goodness is --
+    shrinks as in_size grows; calibrating per dataset avoids a single fixed theta
+    accidentally being unreachable (too high) or trivial (too low) across datasets."""
+    fan_in = X_train.shape[1] + 1
+    rng = np.random.default_rng(seed)
+    W0 = rng.standard_normal((fan_in, CALIBRATION_HIDDEN)) * np.sqrt(2.0 / fan_in)
+
+    a_pos = _l2_norm_rows(np.concatenate([X_train, y_train_pos.reshape(-1, 1)], axis=1))
+    g_pos = np.sum(np.maximum(0.0, a_pos @ W0) ** 2, axis=1)
+
+    g_neg = np.concatenate([
+        np.sum(np.maximum(0.0, _l2_norm_rows(
+            np.concatenate([X_train, y_train_neg[:, k].reshape(-1, 1)], axis=1)) @ W0) ** 2, axis=1)
+        for k in range(y_train_neg.shape[1])
+    ])
+
+    return float((g_pos.mean() + g_neg.mean()) / 2.0)
 
 
 # ─── Synthetischer Fallback ──────────────────────────────────────────────────
@@ -222,11 +253,12 @@ def load_auto_mpg():
 # ─── Positive/Negative Split Generation ──────────────────────────────────────
 
 def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
-                        delta_factor: float = None) -> str:
+                        delta_factor: float = None, theta: float = None) -> str:
     """Same 80/20 split + StandardScaler/target-standardization run_experiment(), 
     then adds two Distance-Aware negatives per training sample and writes a .npz 
     to data/. If delta_factor is None, it is derived per dataset/output from the
-    coefficient of variation of the standardized training targets."""
+    coefficient of variation of the standardized training targets. If theta is
+    None, it is calibrated per dataset/output via adaptive_theta()."""
     rng    = np.random.default_rng(SEED)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
@@ -253,16 +285,21 @@ def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
     delta = delta_factor * float(y_trs.std())
     y_train_neg = np.stack([y_trs + delta, y_trs - delta], axis=1)  # (n_train, 2)
 
+    auto_theta = theta is None
+    if auto_theta:
+        theta = adaptive_theta(X_tr, y_trs, y_train_neg)
+
     os.makedirs(DATA_DIR, exist_ok=True)
     safe_oname = oname.replace(" ", "_")
     fname = os.path.join(DATA_DIR, f"{dname}_{safe_oname}_ff.npz")
     np.savez(fname,
              X_train=X_tr, y_train_pos=y_trs, y_train_neg=y_train_neg,
              X_test=X_te, y_test=y_tes,
-             y_mean=ym, y_std=ys, delta=delta)
+             y_mean=ym, y_std=ys, delta=delta, theta=theta)
     factor_note = f"{delta_factor:.4f} (auto/CV)" if auto_factor else f"{delta_factor}"
+    theta_note = f"{theta:.4f} (auto/calibrated)" if auto_theta else f"{theta}"
     print(f"  -> {dname}/{oname}: n_train={len(X_tr)}  n_test={len(X_te)}  "
-          f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={factor_note})")
+          f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={factor_note})  theta={theta_note}")
     print(f"     saved: {fname}")
     return fname
 
@@ -289,9 +326,12 @@ def main(args):
 
     delta_desc = (f"{args.delta_factor} * std(y_train)" if args.delta_factor is not None
                   else "auto (1 / (1 + CV), per dataset/output)")
+    theta_desc = (f"{args.theta} (fixed)" if args.theta is not None
+                  else "auto (calibrated via random-projection probe, per dataset/output)")
     print("=" * 62)
     print("  Distance-Aware Negative Sampling -- Dataset Generation")
     print(f"  Delta       : {delta_desc}  (standardisiert)")
+    print(f"  Theta       : {theta_desc}")
     print(f"  Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Ausgabe     : {DATA_DIR}/")
     print("=" * 62)
@@ -304,9 +344,11 @@ def main(args):
         # Mehrdimensionale Ausgabe: ein .npz pro Ausgabe
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
             for oi, oname in enumerate(onames):
-                generate_ff_dataset(X, Y[:, oi], dname, oname, delta_factor=args.delta_factor)
+                generate_ff_dataset(X, Y[:, oi], dname, oname,
+                                    delta_factor=args.delta_factor, theta=args.theta)
         else:
-            generate_ff_dataset(X, Y, dname, onames[0], delta_factor=args.delta_factor)
+            generate_ff_dataset(X, Y, dname, onames[0],
+                                delta_factor=args.delta_factor, theta=args.theta)
 
     print(f"\n{'='*62}")
     print("  Alle Datensaetze generiert.")
@@ -325,6 +367,9 @@ def add_arguments():
                     help="margin Delta = delta_factor * std(y_train); if omitted, it is "
                          "derived per dataset/output from the coefficient of variation "
                          f"(clamped to [{CV_FACTOR_MIN}, {CV_FACTOR_MAX}])")
+    ap.add_argument("--theta", type=float, default=None,
+                    help="goodness threshold theta; if omitted, it is calibrated per "
+                         "dataset/output via a random-projection probe (see adaptive_theta())")
     return ap.parse_args()
 
 

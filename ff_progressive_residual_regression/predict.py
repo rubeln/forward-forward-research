@@ -81,9 +81,9 @@ def _split_and_scale(X, y, seed):
     return X_tr, y_trs, X_te, y_tes, ym, ys
 
 
-def _mae_mse(pred, true):
+def _mae_rmse(pred, true):
     err = pred - true
-    return float(np.mean(np.abs(err))), float(np.mean(err ** 2))
+    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
 
 
 def _load_model(dname, oname, mode):
@@ -109,7 +109,7 @@ def _load_model(dname, oname, mode):
 
 
 def run_once(mode, model, X, y, run):
-    """Evaluate a pre-trained model on a random test split, returning (MAE, MSE) on the original target scale.
+    """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE) on the original target scale.
     
     Args:
         mode: "forward_once" or "adam"
@@ -119,7 +119,7 @@ def run_once(mode, model, X, y, run):
         run: run index (used to seed the train/test split)
     
     Returns:
-        (mae, mse) tuple on the original target scale, or (None, None) if model is None
+        (mae, rmse) tuple on the original target scale, or (None, None) if model is None
     """
     if model is None:
         return None, None
@@ -129,7 +129,7 @@ def run_once(mode, model, X, y, run):
 
     pred = np.array([model.predict(x) for x in X_te]) * ys + ym
     true = y_tes * ys + ym
-    return _mae_mse(pred, true)
+    return _mae_rmse(pred, true)
 
 
 def main(args):
@@ -164,22 +164,22 @@ def main(args):
                     print(f"  [{mode}] {tag}: SKIPPED (model not found)")
                     continue
 
-                list_mae, list_mse = [], []
+                list_mae, list_rmse = [], []
                 for run in range(args.runs):
-                    mae, mse = run_once(mode, model, X, y, run)
+                    mae, rmse = run_once(mode, model, X, y, run)
                     if mae is not None:
-                        print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
+                        print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                         list_mae.append(mae)
-                        list_mse.append(mse)
+                        list_rmse.append(rmse)
 
                 if list_mae:
-                    df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
+                    df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
                     df.loc["mean"] = df.mean()
 
                     metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
                     df.to_csv(metrics_path, index=True, index_label="index")
                     print(f"  [{mode}] Metrics saved to {metrics_path} "
-                          f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+                          f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})")
                 else:
                     print(f"  [{mode}] {tag}: FAILED (no valid evaluations)")
 
@@ -187,7 +187,7 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(
         prog="predict",
-        description="Evaluate Forward-Once/Adam MAE+MSE over multiple runs per dataset.")
+        description="Evaluate Forward-Once/Adam MAE+RMSE over multiple runs per dataset.")
     ap.add_argument("--runs", type=int, default=N_RUNS,
                     help=f"number of repeated train+eval runs per dataset/mode (default: {N_RUNS})")
     ap.add_argument("--epochs", type=int, default=MAX_EP,

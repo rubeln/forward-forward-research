@@ -292,10 +292,12 @@ def main(args):
     dataset_filter = {n.strip() for n in args.datasets.split(",")} if args.datasets else None
     hidden = [int(h) for h in args.hidden.split(",")]
 
+    theta_desc = (f"{args.theta} (fixed for all datasets)" if args.theta is not None
+                  else "per-dataset (calibrated by 1_generate_ff_data.py)")
     print("=" * 62)
     print("  Forward-Forward Regression -- Distance-Aware Negative Sampling")
     print(f"  Architektur : input(+y) -> {' -> '.join(str(h) for h in hidden)}")
-    print(f"  theta={args.theta}  lr={args.lr}  epochs_per_layer={args.epochs_per_layer}  "
+    print(f"  theta={theta_desc}  lr={args.lr}  epochs_per_layer={args.epochs_per_layer}  "
           f"ridge_lambda={args.ridge_lambda}")
     print(f"  Eingabe     : {DATA_DIR}/   |   Ausgabe: {MODELS_DIR}/")
     print("=" * 62)
@@ -308,24 +310,26 @@ def main(args):
 
         print(f"\n{'='*62}\n  Dataset: {tag}\n{'='*62}")
         data = np.load(npz_path)
+        theta = args.theta if args.theta is not None else (
+            float(data["theta"]) if "theta" in data.files else THETA)
         model, (mae, mse, r2) = train_and_evaluate(
-            data, hidden=hidden, theta=args.theta, lr=args.lr,
+            data, hidden=hidden, theta=theta, lr=args.lr,
             epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
             ridge_lambda=args.ridge_lambda)
 
-        print(f"\n  -> Test (Originalskala)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
+        print(f"\n  -> Test (Originalskala)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}  (theta={theta:.4f})")
 
         model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware.npz")
         save_model(model_path, model)
         print(f"  -> Modell gespeichert: {model_path}")
 
-        summary.append((tag, mae, mse, r2))
+        summary.append((tag, mae, mse, r2, theta))
 
     print(f"\n{'='*62}")
     print("  Zusammenfassung")
     print("=" * 62)
-    for tag, mae, mse, r2 in summary:
-        print(f"  {tag:<40s}  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
+    for tag, mae, mse, r2, theta in summary:
+        print(f"  {tag:<40s}  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}  theta={theta:.4f}")
 
 
 def add_arguments():
@@ -337,8 +341,10 @@ def add_arguments():
                     help="comma-separated subset of dataset/output tags to train (default: all)")
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN),
                     help=f"comma-separated hidden layer widths (default: {HIDDEN})")
-    ap.add_argument("--theta", type=float, default=THETA,
-                    help=f"goodness threshold theta (default: {THETA})")
+    ap.add_argument("--theta", type=float, default=None,
+                    help="goodness threshold theta, fixed for all datasets; if omitted, each "
+                         "dataset/output uses its own value calibrated by 1_generate_ff_data.py "
+                         f"(falls back to {THETA} for .npz files written before that calibration existed)")
     ap.add_argument("--lr", type=float, default=LR_FF,
                     help=f"per-layer SGD learning rate (default: {LR_FF})")
     ap.add_argument("--epochs_per_layer", type=int, default=EPOCHS_PER_LAYER,

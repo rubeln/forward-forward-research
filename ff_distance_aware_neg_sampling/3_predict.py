@@ -102,7 +102,7 @@ def _load_model(dname, oname):
 
 def run_once(model, X, y, run):
     """Evaluate a pre-trained model on a fresh random test split, returning
-    (mae, mse, pred, true) on the original target scale."""
+    (mae, rmse, pred, true) on the original target scale."""
     if model is None:
         return None, None, None, None
 
@@ -111,8 +111,8 @@ def run_once(model, X, y, run):
     true = y_tes * ys + ym
     err = pred - true
     mae = float(np.mean(np.abs(err)))
-    mse = float(np.mean(err ** 2))
-    return mae, mse, pred, true
+    rmse = float(np.sqrt(np.mean(err ** 2)))
+    return mae, rmse, pred, true
 
 
 def main(args):
@@ -141,13 +141,13 @@ def main(args):
                 print(f"  [{MODE}] {tag}: SKIPPED (model not found)")
                 continue
 
-            list_mae, list_mse, all_predictions = [], [], []
+            list_mae, list_rmse, all_predictions = [], [], []
             for run in range(args.runs):
-                mae, mse, pred, true = run_once(model, X, y, run)
+                mae, rmse, pred, true = run_once(model, X, y, run)
                 if mae is not None:
-                    print(f"  [{MODE}] {tag} run {run}: MAE={mae:.4f}  MSE={mse:.4f}")
+                    print(f"  [{MODE}] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                     list_mae.append(mae)
-                    list_mse.append(mse)
+                    list_rmse.append(rmse)
                     all_predictions.append(pd.DataFrame({
                         "real": true, "predicted": pred, "error": np.abs(true - pred), "run": run,
                     }))
@@ -158,12 +158,12 @@ def main(args):
                     predictions_path, index=True, index_label="index")
                 print(f"  [{MODE}] Predictions saved to {predictions_path}")
 
-                df = pd.DataFrame({"MAE": list_mae, "MSE": list_mse})
+                df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
                 df.loc["mean"] = df.mean()
                 metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{MODE}.csv")
                 df.to_csv(metrics_path, index=True, index_label="index")
                 print(f"  [{MODE}] Metrics saved to {metrics_path} "
-                      f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean MSE={df.loc['mean', 'MSE']:.4f})")
+                      f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})")
             else:
                 print(f"  [{MODE}] {tag}: FAILED (no valid evaluations)")
 
@@ -171,7 +171,7 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(
         prog="3_predict",
-        description="Evaluate the Distance-Aware Negative Sampling FF regressor's MAE/MSE "
+        description="Evaluate the Distance-Aware Negative Sampling FF regressor's MAE/RMSE "
                     "and dump actual per-sample predictions over multiple runs.")
     ap.add_argument("--runs", type=int, default=N_RUNS,
                     help=f"number of repeated eval runs per dataset/output (default: {N_RUNS})")

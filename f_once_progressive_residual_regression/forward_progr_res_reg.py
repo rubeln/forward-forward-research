@@ -57,7 +57,7 @@ EPS_ADAM  = 1e-8
 OUT_DIR   = "results_comparison"
 MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
 
-VALID_MODES = ("adam", ) # "adam"
+VALID_MODES = ("forward_once", ) # "adam"
 MODES = list(VALID_MODES)  # default: train both; override via --modes
 
 
@@ -528,7 +528,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     # ── Save best (lowest test-MSE) checkpoints for the trained mode(s) ──
     os.makedirs(MODELS_DIR, exist_ok=True)
     if "forward_once" in modes:
-        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once.pkl")
+        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_forward.pkl")
         with open(fo_path, "wb") as f:
             pickle.dump(best_fo_state, f)
         print(f"  -> Forward-Once Modell gespeichert: {fo_path}")

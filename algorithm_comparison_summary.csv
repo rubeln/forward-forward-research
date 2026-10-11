@@ -1,4 +1,4 @@
 Metric,Standard Wins,Progressive Wins,Ties
 MAE,0,10,0
-MSE,0,10,0
+RMSE,0,10,0
 Overall,0,10,0
