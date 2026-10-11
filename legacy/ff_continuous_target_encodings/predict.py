@@ -26,7 +26,7 @@ import pandas as pd
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from forward_forward_fourier_regression import (
+from legacy.ff_continuous_target_encodings.forward_forward_fourier_regression import (
     SEED, SPLIT, MODELS_DIR, DATASETS, GRID_K,
     build_model_and_encoder, predict_grid_search,
 )
