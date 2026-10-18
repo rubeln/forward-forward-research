@@ -8,7 +8,7 @@ repository: for each run the dataset is re-split 80/20 with seed
 portion, and MAE/RMSE are computed on the held-out part after de-normalising
 back to the original target scale.
 
-Output: ``results/<Dataset>_<Target>_metrics_forward_forward.csv`` with one row
+Output: ``results/<Dataset>_<Target>_metrics_forward_once.csv`` with one row
 per run plus a ``mean`` row.
 
 Usage:
@@ -30,7 +30,8 @@ import model as _model  # noqa: F401  - required so pickle can resolve the model
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
-MODE = "forward_forward"
+MODE = "forward_forward"  # model file-name suffix (matches train.py)
+SAVE_MODE = "forward_once"  # metrics suffix expected by compare_algorithms.py
 N_RUNS = 5
 
 
@@ -76,7 +77,7 @@ def main(args) -> None:
 
             df = pd.DataFrame(rows, columns=["MAE", "RMSE"])
             df.loc["mean"] = df.mean()
-            path = os.path.join(OUT_DIR, f"{tag}_metrics_{MODE}.csv")
+            path = os.path.join(OUT_DIR, f"{tag}_metrics_{SAVE_MODE}.csv")
             df.to_csv(path, index=True, index_label="index")
             print(f"  [{MODE}] Metrics saved to {path} "
                   f"(mean MAE={df.loc['mean', 'MAE']:.4f}, "

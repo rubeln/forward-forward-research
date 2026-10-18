@@ -33,7 +33,7 @@ from datasets import DATASETS, SEED, iter_outputs, split_and_scale
 from model import LocalResidualCascade
 
 HIDDEN = (64, 32, 16)
-EPOCHS = 250
+EPOCHS = 200
 BATCH = 32
 LR = 3e-3
 LR_FLOOR = 0.05          # cosine decay target, as a fraction of LR

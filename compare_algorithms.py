@@ -18,10 +18,13 @@ mode = args.mode
 progressive_mode = "forward_forward" if mode == "forward_once" else mode
 
 # Directories containing the results
-standard_dir = Path("regression_datasets/results_comparison_optimized_LR")
+# standard_dir = Path("regression_datasets/results_comparison_optimized_LR")
 # standard_dir = Path("ff_distance_aware_neg_sampling/results")
 # progressive_dir = Path("ff_res_distance_aware_neg_sampling/results")
-progressive_dir = Path("f_once_progressive_residual_regression/results_comparison_optimized_LR")
+# progressive_dir = Path("f_once_progressive_residual_regression/results_comparison_optimized_LR")
+standard_dir = Path("ff_residual_goodness_landscape/results")
+progressive_dir = Path("f_once_local_residual_cascade/results_comparison")
+
 
 # Get all CSV files from progressive dir (these exist in both)
 progressive_files = sorted(progressive_dir.glob(f"*_metrics_{progressive_mode}.csv"))

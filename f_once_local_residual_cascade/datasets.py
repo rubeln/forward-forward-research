@@ -62,7 +62,7 @@ def _fetch(url: str) -> bytes:
 
 
 def _cached(name: str):
-    """Memoise a loader's ``(X, Y)`` return value in ``data_cache/<name>.npz``."""
+    """Memorise a loader's ``(X, Y)`` return value in ``data_cache/<name>.npz``."""
     def decorator(fn):
         def wrapper():
             path = os.path.join(CACHE_DIR, f"{name}.npz")

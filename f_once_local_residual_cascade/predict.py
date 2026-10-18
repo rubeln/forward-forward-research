@@ -32,12 +32,13 @@ import model as _model  # noqa: F401  - required so pickle can resolve the model
 
 OUT_DIR = "results_comparison"
 MODELS_DIR = "trained_models"
-MODE = "forward_once"
+MODEL_MODE = "forward_once"  # Mode used when training/saving models
+SAVE_MODE = "forward_forward"  # Mode to use when saving results for comparison
 N_RUNS = 5
 
 
 def load_model(dname: str, oname: str):
-    path = os.path.join(MODELS_DIR, f"{dname}_{oname.replace(' ', '_')}_{MODE}.pkl")
+    path = os.path.join(MODELS_DIR, f"{dname}_{oname.replace(' ', '_')}_{MODEL_MODE}.pkl")
     if not os.path.exists(path):
         print(f"  [WARNING] Model not found: {path}")
         return None
@@ -70,18 +71,18 @@ def main(args) -> None:
             tag = f"{dname}_{oname.replace(' ', '_')}"
             net = load_model(dname, oname)
             if net is None:
-                print(f"  [{MODE}] {tag}: SKIPPED (model not found)")
+                print(f"  [forward_forward] {tag}: SKIPPED (model not found)")
                 continue
 
             rows = [evaluate(net, X, y, run) for run in range(args.runs)]
             for run, (mae, rmse) in enumerate(rows):
-                print(f"  [{MODE}] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
+                print(f"  [forward_forward] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
 
             df = pd.DataFrame(rows, columns=["MAE", "RMSE"])
             df.loc["mean"] = df.mean()
-            path = os.path.join(OUT_DIR, f"{tag}_metrics_{MODE}.csv")
+            path = os.path.join(OUT_DIR, f"{tag}_metrics_{SAVE_MODE}.csv")
             df.to_csv(path, index=True, index_label="index")
-            print(f"  [{MODE}] Metrics saved to {path} "
+            print(f"  [forward_forward] Metrics saved to {path} "
                   f"(mean MAE={df.loc['mean', 'MAE']:.4f}, "
                   f"mean RMSE={df.loc['mean', 'RMSE']:.4f})")
 
