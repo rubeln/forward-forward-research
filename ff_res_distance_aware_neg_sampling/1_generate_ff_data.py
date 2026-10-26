@@ -4,7 +4,7 @@
 Companion script #1 (of 2) for the Forward-Forward regressor described in
 ../.prompts/distance_aware_negative_sampling.md. Loads each dataset using the
 exact same loaders/imports/scaling recipe as
-regression_datasets/forward_once_regression_multiple.py, then builds static
+fo_basic/forward_once_regression_multiple.py, then builds static
 Positive/Negative splits for layer-wise Forward-Forward goodness training:
 
   Positive:  (x_i, y_i)                          -- the true sample
@@ -94,7 +94,7 @@ def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
     return X, Y.ravel() if q == 1 else Y
 
 
-# ─── Datensatz-Loader (identisch zu regression_datasets/forward_once_regression_multiple.py) ──
+# ─── Datensatz-Loader (identisch zu fo_basic/forward_once_regression_multiple.py) ──
 
 def _fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})

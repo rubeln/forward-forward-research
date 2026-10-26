@@ -11,12 +11,21 @@ Forward-Once vs. Adam – Regression Benchmark (Datensätze 3–10)
 10. Auto MPG            (UCI)        7 Features  1 Ausgabe
 
 Architektur (gleich fuer Forward-Once und Adam):
-    input -> 64 -> 32 -> 16 -> 1  (ReLU versteckt, linearer Ausgang)
+    input -> 64 -> 32 -> 16, je Schicht ein linearer Kopf (ReLU versteckt)
 
-Forward-Once: exakt dieselbe Goodness-Lernregel wie in forward_once_california.py
-Adam:         Standard-Backpropagation mit Adam-Optimierer (lr=1e-3)
+Forward-Once: Progressive Residual Regression (Predictive Coding) mit Input Skip
+              Connections -- siehe ../.prompts/progr_residual_regression.md. Statt
+              eines globalen Fehlers und einer einzigen Ausgabe am Ende bekommt jede
+              versteckte Schicht einen eigenen lokalen Vorhersage-Kopf und lernt, das
+              Residuum zu erklaeren, das die vorherige Schicht uebrig gelassen hat;
+              tiefere Schichten sehen zusaetzlich per Skip Connection die rohen
+              Eingabefeatures x (siehe ForwardOnceRegressor unten).
+Adam:         Dieselbe Struktur (Input Skip Connections, lokaler Kopf je Schicht,
+              progressive Residuen, Endvorhersage = Summe der Kopf-Vorhersagen),
+              aber mit echtem Backprop (kein Stop-Gradient) und Adam (lr=1e-3)
+              trainiert -- siehe AdamRegressor unten.
 
-Plots:  results_comparison/<Datensatz>_<Ausgabe>_mse.png
+Plots:  results_plots/<Datensatz>_<Ausgabe>_mse.png
         (Forward-Once Train/Test vs. Adam Train/Test ueber 200 Episoden)
 
 Abhaengigkeiten:
@@ -29,12 +38,14 @@ import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
 
+from perf_tracker import PerfRun, count_flops, peak_bytes
+
 # ─── Seed & Hyperparameter ──────────────────────────────────────────────────
 
 SEED      = 42
 np.random.seed(SEED)
 
-HIDDEN    = [72, 40, 24]   # Versteckte Schichten (identisch fuer FO & Adam)
+HIDDEN    = [64, 32, 16]   # Versteckte Schichten (identisch fuer FO & Adam)
 MAX_EP    = 200
 SPLIT     = 0.20
 
@@ -48,11 +59,12 @@ ADAM_LR   = 1e-3
 B1, B2    = 0.9, 0.999
 EPS_ADAM  = 1e-8
 
-OUT_DIR   = "results_comparison"
+OUT_DIR   = "results_plots"
 MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
+PROJECT   = "fo_progressive_residual_regression"
 
-VALID_MODES = ("forward_once",) # "adam"
-MODES = list(VALID_MODES)  # default: train both; override via --modes
+VALID_MODES = ("forward_once", "adam")
+MODES = ["forward_once"]  # default; e.g. --modes adam or --modes forward_once,adam
 
 
 # ─── Hilfsfunktionen ────────────────────────────────────────────────────────
@@ -72,135 +84,187 @@ def bias_norm(h: np.ndarray) -> np.ndarray:
 
 class ForwardOnceRegressor:
     """
-    Exakt dieselbe Lernregel wie im California-Housing-Beispiel, parametrisiert
-    ueber in_size:
+    Progressive Residual Regression (Predictive Coding) with Input Skip Connections
+    (see ../.prompts/progr_residual_regression.md), parametrisiert ueber in_size:
 
-      Architektur:  in_size -> 64 -> 32 -> 16 -> 1  (lineares Ausgangs-Neuron)
+      Architektur:  in_size -> 64 -> 32 -> 16  (jede Schicht besitzt einen eigenen
+      lokalen linearen Vorhersage-Kopf; es gibt keine gemeinsame Ausgangsschicht --
+      die Endvorhersage ist die Summe aller lokalen Vorhersagen).
 
-      Jede versteckte Schicht l:
-        Bias-Neuron anhaengen + L2-normieren -> Goodness-Update proportional zum Fehler e:
-          W[l] -= lr_fo * e * 2 * outer(h_in_norm, h * relu'(z))
+      Input Skip Connections: x_norm = bias_norm(x) wird einmal berechnet und bei
+      jeder Schicht l > 0 zusaetzlich zur vorherigen Aktivierung mit eingespeist:
+          h_in^(0)   = x_norm
+          h_in^(l>0) = bias_norm(concat[h_acts^(l-1), x_norm]))
+      So behalten auch tiefe Schichten direkten Zugriff auf die rohen Eingabe-
+      features, statt nur auf das, was die vorherige Schicht durchgelassen hat.
 
-      Ausgangs-Neuron (linear, Delta-Lernregel):
-          y_pred  = w_out . h_last_norm + b_out
-          w_out  -= lr_out * clip(e) * h_last_norm
-          b_out  -= lr_out * clip(e)
+      Progressive Residuen: statt eines global geteilten Fehlers bekommt jede
+      Schicht ihr eigenes Zielresiduum -- was die vorherigen Schichten schon erklaert
+      haben, wird abgezogen, bevor die naechste Schicht dran ist:
+          y_target^(0)   = y_true
+          y_target^(l>0) = y_target^(l-1) - yhat_(l-1)
+          e_l = yhat_l - y_target^(l)
+      Die Endvorhersage ist die Summe aller lokalen Vorhersagen: yhat = sum_l yhat_l.
+
+      Update pro Schicht l (rein lokal, kein Backprop durch die Schichten):
+        Repraesentation W[l]:
+          d_l = e_l * 2 * h_acts^(l) * relu'(z^(l))   (clip auf GRAD_CLIP)
+          W[l] -= LR_FO * outer(h_in^(l), d_l)
+        Lokaler Ausgangs-Kopf (linear, Delta-Lernregel):
+          yhat_l = w_out_list[l] . bias_norm(h_acts^(l)) + b_out_list[l]
+          w_out_list[l] -= LR_OUT * clip(e_l) * bias_norm(h_acts^(l))
+          b_out_list[l] -= LR_OUT * clip(e_l)
     """
 
     def __init__(self, in_size: int):
         rng = np.random.default_rng(SEED)
-        self.sizes = [in_size] + HIDDEN        # z.B. [10, 64, 32, 16]
-        self.nh    = len(self.sizes) - 1
+        self.in_size = in_size # number of input features
+        self.sizes = [in_size] + HIDDEN        # z.B. [8, 64, 32, 16]
+        self.nh    = len(self.sizes) - 1 # number of hidden layers
         self.W: list = []
+        self.w_out_list: list = []
+        self.b_out_list: list = []
         for l in range(self.nh):
-            fi = self.sizes[l] + 1             # +1 fuer integriertes Bias-Neuron
+            if l == 0:
+                fi = in_size + 1                        # x_norm = bias_norm(x)
+            else:
+                fi = self.sizes[l] + in_size + 2         # bias_norm(concat[h_acts^(l-1), x_norm])
             fo = self.sizes[l + 1]
             self.W.append(rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi))
-        out_in = self.sizes[-1] + 1
-        self.w_out = rng.standard_normal(out_in) * np.sqrt(2.0 / out_in)
-        self.b_out = 0.0
+            out_in = fo + 1                              # + bias-as-neuron fuer den Kopf
+            self.w_out_list.append(rng.standard_normal(out_in) * np.sqrt(2.0 / out_in))
+            self.b_out_list.append(0.0)
 
     def _forward(self, x: np.ndarray):
-        h_n = bias_norm(x)
-        h_ins, acts, zs = [h_n.copy()], [], []
+        x_norm = bias_norm(x)   # skip-connection source, reused at every layer l > 0
+        h_ins, acts, zs, h_out_norms, y_locals = [], [], [], [], []
         for l in range(self.nh):
-            z = h_n @ self.W[l]
+            h_in = x_norm if l == 0 else bias_norm(np.concatenate([acts[l - 1], x_norm]))
+            z = h_in @ self.W[l]
             h = relu(z)
+            h_out_norm = bias_norm(h)
+            y_l = float(np.dot(self.w_out_list[l], h_out_norm) + self.b_out_list[l])
+
+            h_ins.append(h_in)
             zs.append(z)
             acts.append(h.copy())
-            h_n = bias_norm(h)
-            h_ins.append(h_n.copy())
-        y_pred = float(np.dot(self.w_out, h_ins[-1]) + self.b_out)
-        return y_pred, acts, zs, h_ins
+            h_out_norms.append(h_out_norm)
+            y_locals.append(y_l)
+        y_pred = float(np.sum(y_locals))
+        return y_pred, acts, zs, h_ins, h_out_norms, y_locals
 
     def predict(self, x: np.ndarray) -> float:
         return self._forward(x)[0]
 
     def train_sample(self, x: np.ndarray, y_true: float):
-        y_pred, acts, zs, h_ins = self._forward(x)
-        e = y_pred - float(y_true)
-        for l in range(self.nh):
-            rmask = (zs[l] > 0.0).astype(np.float64)
+        _, acts, zs, h_ins, h_out_norms, y_locals = self._forward(x)
+        y_target = float(y_true)
+        for l in range(self.nh): # for l in range of number of hidden layers
+            e = y_locals[l] - y_target
+
+            rmask = (zs[l] > 0.0).astype(np.float64) # ReLU derivative
             d     = e * 2.0 * acts[l] * rmask
             dn    = np.linalg.norm(d)
             if dn > GRAD_CLIP:
                 d *= GRAD_CLIP / dn
             self.W[l] -= LR_FO * np.outer(h_ins[l], d)
-            
-        # Local head update
-        ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
-        self.w_out -= LR_OUT * ec * h_ins[-1]
-        self.b_out -= LR_OUT * ec
+
+            # Local head update
+            ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP) # Außreisserwerte ausschließen
+            self.w_out_list[l] -= LR_OUT * ec * h_out_norms[l]
+            self.b_out_list[l] -= LR_OUT * ec
+
+            y_target -= y_locals[l]   # remaining residual for the next layer
 
 
 # ─── Adam Backprop Regressor ─────────────────────────────────────────────────
 
 class AdamRegressor:
     """
-    Standard-Backpropagation mit Adam-Optimierer.
-    Selbe Architektur wie ForwardOnceRegressor:
-      in_size -> 64 -> 32 -> 16 -> 1  (ReLU versteckt, linearer Ausgang)
-    Keine L2-Normierung, kein Bias-als-Neuron – klassische b-Vektoren.
-    Online-Training (1 Sample pro Update), t zaehlt ueber alle Schritte.
+    Backprop/Adam-Gegenstueck zum ForwardOnceRegressor: gleiche Struktur, aber die
+    Gewichte werden mit echtem Backprop und Adam trainiert statt mit lokalen Regeln.
+
+      Architektur:  in_size -> 64 -> 32 -> 16, jede Schicht mit eigenem linearen
+      Vorhersage-Kopf; die Endvorhersage ist die Summe aller Kopf-Vorhersagen.
+
+      Input Skip Connections (roh, ohne L2-Normierung; klassische Bias-Vektoren):
+          u_0       = x
+          u_(l>0)   = concat[h_(l-1), x]
+          z_l = u_l W_l + b_l,   h_l = relu(z_l),   yhat_l = h_l . wh_l + bh_l
+
+      Progressive Residuen: Schicht l erklaert, was die Schichten davor uebrig
+      gelassen haben:
+          t_l = y - sum_(k<l) yhat_k,     e_l = yhat_l - t_l = sum_(k<=l) yhat_k - y
+          L   = sum_l 0.5 * e_l^2
+      (jeder Praefix der Kaskade wird supervidiert, auch die Zwischenergebnisse).
+
+      Unterschied zum Forward-Once-Modell: kein Stop-Gradient. Der Gradient von L
+      fliesst durch alle Schichten zurueck (auch durch die Skip-Pfade in W_(l+1) und
+      durch die Residualziele t_l), und alle Parameter werden gemeinsam mit Adam
+      aktualisiert. Online-Training (1 Sample pro Update), t zaehlt ueber alle Schritte.
     """
 
     def __init__(self, in_size: int):
         rng = np.random.default_rng(SEED)
-        self.sizes = [in_size] + HIDDEN + [1]  # z.B. [10, 64, 32, 16, 1]
-        self.nl    = len(self.sizes) - 1
-        self.W, self.b = [], []
-        for l in range(self.nl):
-            fi, fo = self.sizes[l], self.sizes[l + 1]
+        self.in_size = in_size
+        self.sizes = [in_size] + HIDDEN
+        self.nh    = len(self.sizes) - 1
+        self.W, self.b, self.wh, self.bh = [], [], [], []
+        for l in range(self.nh):
+            fi = in_size if l == 0 else self.sizes[l] + in_size   # concat[h_(l-1), x]
+            fo = self.sizes[l + 1]
             self.W.append(rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi))
             self.b.append(np.zeros(fo))
-        self.mW = [np.zeros_like(w) for w in self.W]
-        self.vW = [np.zeros_like(w) for w in self.W]
-        self.mb = [np.zeros_like(b) for b in self.b]
-        self.vb = [np.zeros_like(b) for b in self.b]
-        self.t  = 0
+            self.wh.append(rng.standard_normal(fo) * np.sqrt(1.0 / fo))
+            self.bh.append(np.zeros(1))
+        self._groups = (self.W, self.b, self.wh, self.bh)
+        self.opt_m = [[np.zeros_like(p) for p in g] for g in self._groups]
+        self.opt_v = [[np.zeros_like(p) for p in g] for g in self._groups]
+        self.t = 0
 
     def _forward(self, x: np.ndarray):
-        acts = [x.copy()]
-        zs   = []
-        h    = x.copy()
-        for l in range(self.nl):
-            z = h @ self.W[l] + self.b[l]
+        us, zs, acts, y_locals = [], [], [], []
+        for l in range(self.nh):
+            u = x if l == 0 else np.concatenate([acts[l - 1], x])   # skip connection
+            z = u @ self.W[l] + self.b[l]
+            h = relu(z)
+            us.append(u)
             zs.append(z)
-            h = relu(z) if l < self.nl - 1 else z   # letzter Layer: linear
-            acts.append(h.copy())
-        return float(acts[-1][0]), acts, zs
+            acts.append(h)
+            y_locals.append(float(h @ self.wh[l]) + float(self.bh[l][0]))
+        return float(np.sum(y_locals)), us, zs, acts, y_locals
 
     def predict(self, x: np.ndarray) -> float:
         return self._forward(x)[0]
 
     def train_sample(self, x: np.ndarray, y_true: float):
-        y_pred, acts, zs = self._forward(x)
+        _, us, zs, acts, y_locals = self._forward(x)
         self.t += 1
-        # dL/d_output = (y_pred - y_true)  fuer L = 0.5*(y_pred-y_true)^2
-        delta = np.array([y_pred - float(y_true)])
 
-        for l in reversed(range(self.nl)):
-            dW = np.outer(acts[l], delta)    # Gradient W[l]
-            db = delta.copy()                # Gradient b[l]
-            if l > 0:
-                # Gradient in Richtung Eingang: durch ReLU des vorherigen Layers
-                delta  = delta @ self.W[l].T
-                delta *= (zs[l - 1] > 0).astype(np.float64)   # ReLU'
+        e = np.cumsum(y_locals) - float(y_true)    # e_l: Fehler nach den Schichten 0..l
+        g = np.cumsum(e[::-1])[::-1]               # dL/d(yhat_k) = sum_(l>=k) e_l
 
-            # Adam-Momentschaetzungen
-            t = self.t
-            self.mW[l] = B1 * self.mW[l] + (1 - B1) * dW
-            self.vW[l] = B2 * self.vW[l] + (1 - B2) * dW ** 2
-            self.mb[l] = B1 * self.mb[l] + (1 - B1) * db
-            self.vb[l] = B2 * self.vb[l] + (1 - B2) * db ** 2
-            # Bias-Korrektur
-            mWh = self.mW[l] / (1.0 - B1 ** t)
-            vWh = self.vW[l] / (1.0 - B2 ** t)
-            mbh = self.mb[l] / (1.0 - B1 ** t)
-            vbh = self.vb[l] / (1.0 - B2 ** t)
-            # Parameterupdate
-            self.W[l] -= ADAM_LR * mWh / (np.sqrt(vWh) + EPS_ADAM)
-            self.b[l] -= ADAM_LR * mbh / (np.sqrt(vbh) + EPS_ADAM)
+        # Erst alle Gradienten bestimmen (mit den alten Gewichten), dann updaten.
+        grads = [[None] * self.nh for _ in self._groups]
+        dz_next = None
+        for l in reversed(range(self.nh)):
+            dh = g[l] * self.wh[l]                                   # ueber den lokalen Kopf
+            if dz_next is not None:                                  # ueber den Pfad zur naechsten Schicht
+                dh = dh + self.W[l + 1][:self.sizes[l + 1]] @ dz_next
+            dz = dh * (zs[l] > 0.0)                                  # ReLU'
+            grads[0][l] = np.outer(us[l], dz)
+            grads[1][l] = dz
+            grads[2][l] = g[l] * acts[l]
+            grads[3][l] = np.array([g[l]])
+            dz_next = dz
+
+        t = self.t
+        for gi, group in enumerate(self._groups):
+            for l, param in enumerate(group):
+                grad = grads[gi][l]
+                m = self.opt_m[gi][l] = B1 * self.opt_m[gi][l] + (1 - B1) * grad
+                v = self.opt_v[gi][l] = B2 * self.opt_v[gi][l] + (1 - B2) * grad ** 2
+                param -= ADAM_LR * (m / (1.0 - B1 ** t)) / (np.sqrt(v / (1.0 - B2 ** t)) + EPS_ADAM)
 
 
 # ─── Synthetischer Fallback ──────────────────────────────────────────────────
@@ -370,6 +434,18 @@ def load_auto_mpg():
         return _synth(392, 7)
 
 
+# ─── Performance-Tracking (FLOPs & Speicher) ─────────────────────────────────
+
+def _probe(model, x: np.ndarray, y: float) -> dict:
+    """Misst FLOPs/Peak-Speicher je Update (1 Sample) und je Inferenz (1 Sample) auf Kopien."""
+    step  = lambda m, a, b: m.train_sample(a, b)   # noqa: E731
+    infer = lambda m, a: m.predict(a)              # noqa: E731
+    return {"step": count_flops(step, model, x, y),
+            "infer": count_flops(infer, model, x),
+            "peak": {"train_step": peak_bytes(step, model, x, y),
+                     "inference": peak_bytes(infer, model, x)}}
+
+
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
 def run_experiment(X: np.ndarray, y: np.ndarray,
@@ -412,12 +488,18 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
         rng_fo = np.random.default_rng(SEED + 1)
 
         print(f"\n  [Forward-Once] {tag}")
+        perf_fo = PerfRun(PROJECT, dname, oname, "forward_once", arch,
+                           data=(X_tr, y_trs, X_te, y_tes))
+        probe_fo = _probe(fo, X_tr[0], y_trs[0])
         for ep in range(1, MAX_EP + 1):
             perm = rng_fo.permutation(len(X_tr))
             for i in perm:
                 fo.train_sample(X_tr[i], y_trs[i])
             pt = np.array([fo.predict(x) for x in X_tr])
             pv = np.array([fo.predict(x) for x in X_te])
+            perf_fo.add("train", probe_fo["step"], len(X_tr))
+            perf_fo.add("eval", probe_fo["infer"], len(X_tr) + len(X_te))
+            perf_fo.end_epoch(ep)
             fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             fo_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
             if fo_te_hist[-1] < best_fo_test_mse:
@@ -428,6 +510,10 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
                       f"  Test={fo_te_hist[-1]:.4f}")
         print(f"  -> Forward-Once best checkpoint: epoch {best_fo_epoch}/{MAX_EP}"
               f"  (Test MSE={best_fo_test_mse:.4f})")
+        perf_fo.finish(best_fo_state, inference=probe_fo["infer"],
+                        peak=probe_fo["peak"],
+                        extra={"epochs_run": MAX_EP, "best_epoch": best_fo_epoch,
+                               "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Adam ──────────────────────────────────────────────────────────────
     if "adam" in modes:
@@ -435,12 +521,18 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
         rng_ad  = np.random.default_rng(SEED + 1)   # gleiche Reihenfolge wie FO
 
         print(f"\n  [Adam] {tag}")
+        perf_ad = PerfRun(PROJECT, dname, oname, "adam", arch,
+                           data=(X_tr, y_trs, X_te, y_tes))
+        probe_ad = _probe(ad, X_tr[0], y_trs[0])
         for ep in range(1, MAX_EP + 1):
             perm = rng_ad.permutation(len(X_tr))
             for i in perm:
                 ad.train_sample(X_tr[i], y_trs[i])
             pt = np.array([ad.predict(x) for x in X_tr])
             pv = np.array([ad.predict(x) for x in X_te])
+            perf_ad.add("train", probe_ad["step"], len(X_tr))
+            perf_ad.add("eval", probe_ad["infer"], len(X_tr) + len(X_te))
+            perf_ad.end_epoch(ep)
             ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
             if ad_te_hist[-1] < best_ad_test_mse:
@@ -451,6 +543,10 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
                       f"  Test={ad_te_hist[-1]:.4f}")
         print(f"  -> Adam best checkpoint: epoch {best_ad_epoch}/{MAX_EP}"
               f"  (Test MSE={best_ad_test_mse:.4f})")
+        perf_ad.finish(best_ad_state, inference=probe_ad["infer"],
+                        peak=probe_ad["peak"],
+                        extra={"epochs_run": MAX_EP, "best_epoch": best_ad_epoch,
+                               "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Plot (only the trained mode(s)) ───────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -490,7 +586,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     # ── Save best (lowest test-MSE) checkpoints for the trained mode(s) ──
     os.makedirs(MODELS_DIR, exist_ok=True)
     if "forward_once" in modes:
-        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once.pkl")
+        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_forward.pkl")
         with open(fo_path, "wb") as f:
             pickle.dump(best_fo_state, f)
         print(f"  -> Forward-Once Modell gespeichert: {fo_path}")

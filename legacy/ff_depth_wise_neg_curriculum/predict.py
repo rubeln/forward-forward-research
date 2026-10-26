@@ -8,7 +8,7 @@ train/test split recipe N_RUNS times per dataset/output combination, evaluates t
 pre-trained (best-checkpoint) model via grid-search inference on the held-out test
 split, computes MAE/MSE (denormalized back to the original target scale), and writes
 a metrics_forward_forward.csv per dataset/output with one row per run plus a final
-"mean" row -- mirroring regression_datasets/predict.py's metrics_<mode>.csv style.
+"mean" row -- mirroring fo_basic/predict.py's metrics_<mode>.csv style.
 
 Usage:
     python3 predict.py

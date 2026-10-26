@@ -10,7 +10,7 @@ class L2Normalize(nn.Module):
     """Per-sample L2 normalization layer.
 
     Mirrors the normalization used by both training_modes.py's forward-forward update and
-    regression_datasets/forward_once_regression_multiple_optimized_LR.py's ForwardOnceRegressor,
+    fo_basic/forward_once_regression_multiple_optimized_LR.py's ForwardOnceRegressor,
     which renormalizes activations after every hidden layer (not just the raw input) to keep
     activation scale bounded across depth. Having it as a real layer inside fc1 means backprop,
     forward-forward, validate() and predict.py all see the exact same normalized activations

@@ -37,7 +37,7 @@ and the parameters of layer ``l`` are moved along the gradient of ``L_l``
     dL/dW_l = u_l^T dL/dz_l                       unit (descent becomes ascent)
 
 Differences to the earlier implementation in
-``../f_once_progressive_residual_regression`` and why they matter:
+``../fo_progressive_residual_regression`` and why they matter:
 
 1. **Correct local credit assignment.**  The old rule used
    ``d = e * 2 * h * relu'`` - the activation itself stood in for the head

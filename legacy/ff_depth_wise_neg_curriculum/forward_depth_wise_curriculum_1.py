@@ -9,7 +9,7 @@ sigma_3=0.1). Shallow layers therefore see coarse, easy-to-spot negatives while
 deeper layers see progressively harder near-misses, forcing them to learn a finer
 decision boundary around the true target.
 
-This is a rewrite of regression_datasets/forward_once_regression_multiple.py for the
+This is a rewrite of fo_basic/forward_once_regression_multiple.py for the
 depth-wise curriculum idea -- same dataset loaders / CLI / plotting / checkpointing
 conventions, but the Forward-Once delta-rule regressor is replaced by a goodness +
 logistic-loss Forward-Forward regressor (see DepthWiseCurriculumFFRegressor below),

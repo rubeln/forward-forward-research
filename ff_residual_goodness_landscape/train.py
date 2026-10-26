@@ -23,7 +23,9 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import glob
+import io
 import os
 import pickle
 import time
@@ -33,8 +35,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from generate_data import DATA_DIR, SEED, make_negatives
+from generate_data import DATA_DIR, DATASETS, SEED, make_negatives
 from model import ResidualGoodnessFF
+from perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
 EPOCHS = 100             # per layer
@@ -48,7 +51,45 @@ THETA_MOMENTUM = 0.98
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
+PROJECT = "ff_residual_goodness_landscape"
 MODE = "forward_forward"
+
+
+def freeze_layer(model, level: int, ctx, residual, X_fit, rng):
+    """Read out layer ``level``, calibrate it, and hand residual/context/negatives to the next one."""
+    layer = model.layers[level]
+    z_ctx = model._z_ctx(layer, ctx)
+    raw = model.readout(level, z_ctx)
+    model.calibrate(layer, raw, residual)
+    residual = residual - (layer.gain * raw + layer.offset)
+    ctx = model.next_context(layer, z_ctx, X_fit)
+    negatives = make_negatives(residual, float(residual.std() + 1e-8), rng)
+    return residual, ctx, negatives
+
+
+def _quiet_train_layer(model, level, ctx, residual, negatives, cfg, epochs):
+    with contextlib.redirect_stdout(io.StringIO()):
+        model.train_layer(level, ctx, residual, negatives, cfg.lr, epochs, len(ctx),
+                          np.random.default_rng(0))
+
+
+def probe_layer_training(model, level, ctx, residual, negatives, cfg, m: int):
+    """FLOPs of one update on ``m`` rows (two-epoch minus one-epoch cost), the per-row
+    setup cost (bump codes) and the peak heap of a one-batch call."""
+    args = (model, level, ctx[:m], residual[:m], negatives[:m], cfg)
+    one = count_flops(_quiet_train_layer, *args, 1)
+    two = count_flops(_quiet_train_layer, *args, 2)
+    step = two - one
+    return step, (one - step) / m, peak_bytes(_quiet_train_layer, *args, 1)
+
+
+def split_tag(tag: str):
+    """``<Dataset>_<Target>`` -> (dataset, target), resolved against the known datasets."""
+    for dname, _, onames in DATASETS:
+        for oname in onames:
+            if tag == f"{dname}_{oname.replace(' ', '_')}":
+                return dname, oname
+    return tag, "target"
 
 
 def train_one(data, tag: str, cfg) -> dict:
@@ -70,28 +111,63 @@ def train_one(data, tag: str, cfg) -> dict:
 
     ctx, residual, negatives = X_fit, y_fit.copy(), y_neg
     t0 = time.time()
+
+    # FLOPs are measured on one representative unit and multiplied by how often it ran
+    dname, oname = split_tag(tag)
+    perf = PerfRun(PROJECT, dname, oname, MODE, arch, progress_unit="layer",
+                   data=(X_fit, y_fit, y_neg, X_val, y_val, X_te, y_te))
+    n, rem = len(X_fit), len(X_fit) % cfg.batch
+    k = min(32, len(X_val))
+    peak = {"train_step": 0}
+    n_updates = 0
+
     for level in range(len(cfg.hidden)):
         scale = float(residual.std() + 1e-8)
-        layer = model.add_layer(scale)
+        model.add_layer(scale)
+
+        # an epoch is n // batch full batches plus one remainder batch (skipped if < 2 rows)
+        for m, count in ((cfg.batch, n // cfg.batch), (rem, int(rem >= 2))):
+            if not count:
+                continue
+            step, setup_per_row, step_peak = probe_layer_training(
+                model, level, ctx, residual, negatives, cfg, min(m, n))
+            perf.add("train", step, count * cfg.epochs)
+            if m == cfg.batch or n < cfg.batch:
+                perf.add("train", setup_per_row, n)
+            n_updates += count * cfg.epochs
+            peak["train_step"] = max(peak["train_step"], step_peak)
+
         model.train_layer(level, ctx, residual, negatives, cfg.lr, cfg.epochs,
                           cfg.batch, rng, log_every=max(1, cfg.epochs // 4))
 
-        z_ctx = model._z_ctx(layer, ctx)
-        raw = model.readout(level, z_ctx)
-        model.calibrate(layer, raw, residual)
-        residual = residual - (layer.gain * raw + layer.offset)
-        ctx = model.next_context(layer, z_ctx, X_fit)
-        negatives = make_negatives(residual, float(residual.std() + 1e-8), rng)
+        freeze = count_flops(lambda mdl, c, r, xf, g: freeze_layer(mdl, level, c, r, xf, g),
+                             model, ctx[:k], residual[:k], X_fit[:k], rng)
+        perf.add("freeze", freeze / k, n)
+        residual, ctx, negatives = freeze_layer(model, level, ctx, residual, X_fit, rng)
+        perf.end_epoch(level + 1)
+        layer = model.layers[level]
         print(f"  -> Layer {level + 1} frozen  gain={layer.gain:.3f}  offset={layer.offset:+.3f}"
               f"  residual MSE (train)={float(np.mean(residual ** 2)):.4f}")
 
     depth = model.select_depth(X_val, y_val)
     profile = model.depth_profile(X_te, y_te)
+    depth_row = count_flops(lambda mdl, xb, yb: mdl.depth_profile(xb, yb),
+                            model, X_val[:k], y_val[:k]) / k
+    x1 = X_te[:1]
+    infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
+    # depth selection + test profile + val profile (printed below) + test prediction
+    perf.add("eval", depth_row, 2 * len(X_val) + len(X_te))
+    perf.add("eval", infer, len(X_te))
     test_mse = float(np.mean((model.predict(X_te) - y_te) ** 2))
     print(f"  -> active depth {depth}/{len(cfg.hidden)}  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}"
           f"  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)")
     print("     cumulative test MSE after layer: " +
           "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(profile)))
+
+    peak["inference"] = peak_bytes(lambda mdl, xb: mdl.predict(xb), model, x1)
+    perf.finish(model, inference=infer, peak=peak,
+                extra={"active_depth": depth, "epochs_per_layer": cfg.epochs,
+                       "n_updates": n_updates, "batch_size": cfg.batch})
 
     return {"model": model, "profile": profile, "arch": arch,
             "active_depth": depth, "test_mse": test_mse,

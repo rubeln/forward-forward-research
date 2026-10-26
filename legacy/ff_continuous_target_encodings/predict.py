@@ -7,7 +7,7 @@ Loads a pre-trained checkpoint (model + encoder + scaler + target stats) and
 evaluates it via the same grid-search inference rule used at training time:
     y_hat = argmax_{y_k} sum_l G_l(x, phi(y_k))
 
-Mirrors regression_datasets/predict.py's evaluation convention: repeats the
+Mirrors fo_basic/predict.py's evaluation convention: repeats the
 same train/test split recipe --runs times with different seeds, computes
 MAE/MSE on the held-out split (denormalized back to the original target
 scale) for each run, and writes a metrics_<dataset>_<output>.csv with one row
@@ -37,7 +37,7 @@ N_RUNS = 10
 
 def _split_and_scale(X, y, seed):
     """Same 80/20 split + StandardScaler/target-standardization used at training
-    time, but with a run-specific seed (matches regression_datasets/predict.py)."""
+    time, but with a run-specific seed (matches fo_basic/predict.py)."""
     rng = np.random.default_rng(seed)
     idx = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)

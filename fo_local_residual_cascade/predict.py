@@ -3,13 +3,13 @@ predict.py - metrics for the trained Local Residual Cascade models
 ==================================================================
 Loads the checkpoints written by ``train.py`` (no retraining) and evaluates
 them with the same protocol as
-``f_once_progressive_residual_regression/predict.py`` and
-``regression_datasets/predict.py``: for each run the dataset is re-split
+``fo_progressive_residual_regression/predict.py`` and
+``fo_basic/predict.py``: for each run the dataset is re-split
 80/20 with seed ``SEED + run``, features/targets are standardised on that
 split's training portion, and MAE/RMSE are computed on the held-out part
 after de-normalising back to the original target scale.
 
-Output: ``results_comparison/<Dataset>_<Target>_metrics_forward_once.csv``
+Output: ``results_comparison_forward/<Dataset>_<Target>_metrics_forward_forward.csv``
 with one row per run plus a ``mean`` row - the same layout the comparison
 scripts in this repository expect.
 
@@ -30,7 +30,7 @@ import pandas as pd
 from datasets import DATASETS, SEED, iter_outputs, split_and_scale
 import model as _model  # noqa: F401  - required so pickle can resolve the model class
 
-OUT_DIR = "results_comparison"
+OUT_DIR = "results_comparison_forward"
 MODELS_DIR = "trained_models"
 MODEL_MODE = "forward_once"  # Mode used when training/saving models
 SAVE_MODE = "forward_forward"  # Mode to use when saving results for comparison

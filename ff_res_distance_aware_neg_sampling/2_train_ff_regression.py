@@ -30,10 +30,14 @@ Usage:
 """
 
 import argparse
+import contextlib
 import glob
+import io
 import os
 
 import numpy as np
+
+from perf_tracker import PerfRun, count_flops, peak_bytes, peak_bytes_scaled, split_tag
 
 # ─── Seed & Hyperparameter ──────────────────────────────────────────────────
 
@@ -49,6 +53,8 @@ RIDGE_LAMBDA     = 1.0            # L2-Regularisierung des analytischen Readout-
 
 DATA_DIR   = "data"
 MODELS_DIR = "models"
+PROJECT    = "ff_res_distance_aware_neg_sampling"
+MODE       = "forward_forward"   # same suffix as 3_predict.py
 
 
 # ─── Numerisch stabile Hilfsfunktionen ──────────────────────────────────────
@@ -259,17 +265,51 @@ def save_model(path: str, model: DistanceAwareFFRegressor):
 
 def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
                        epochs_per_layer=EPOCHS_PER_LAYER, grad_clip=GRAD_CLIP,
-                       ridge_lambda=RIDGE_LAMBDA, seed=SEED):
+                       ridge_lambda=RIDGE_LAMBDA, seed=SEED, tag="dataset_target"):
     X_train, y_train_pos, y_train_neg = data["X_train"], data["y_train_pos"], data["y_train_neg"]
     X_test, y_test = data["X_test"], data["y_test"]
     ym, ys = float(data["y_mean"]), float(data["y_std"])
 
     model = DistanceAwareFFRegressor(X_train.shape[1], hidden=hidden, theta=theta, seed=seed)
     rng = np.random.default_rng(seed + 1)
+
+    # FLOPs/Speicher: Training ist eine Python-Schleife ueber Samples -> auf wenigen Zeilen
+    # messen (1 vs. 2 Epochen trennt Epochenkosten von Einmalkosten) und hochrechnen.
+    dname, oname = split_tag(tag)
+    arch = f"{X_train.shape[1]}(+y)->" + "->".join(str(h) for h in hidden)
+    perf = PerfRun(PROJECT, dname, oname, MODE, arch,
+                   data=(X_train, y_train_pos, y_train_neg, X_test, y_test))
+    n, k = len(X_train), min(32, len(X_train))
+
+    def train_probe(mdl, X, y_pos, y_neg, epochs):
+        with contextlib.redirect_stdout(io.StringIO()):
+            mdl.train(X, y_pos, y_neg, lr=lr, epochs_per_layer=epochs, grad_clip=grad_clip,
+                      rng=np.random.default_rng(0))
+
+    def rows(r, epochs):
+        return model, X_train[:r], y_train_pos[:r], y_train_neg[:r], epochs
+
+    one = count_flops(train_probe, *rows(k, 1))
+    epoch = count_flops(train_probe, *rows(k, 2)) - one
+    perf.add("train", epoch / k, n * epochs_per_layer)     # SGD-Schritte aller Schichten
+    perf.add("forward", (one - epoch) / k, n)              # Eingaben/Aktivierungen zwischen den Schichten
+    peak = {"train": peak_bytes_scaled(train_probe, lambda r: rows(r, 1), n)}
+
     model.train(X_train, y_train_pos, y_train_neg, lr=lr, epochs_per_layer=epochs_per_layer,
                grad_clip=grad_clip, rng=rng)
 
+    fit = lambda mdl, X, y: mdl.fit_readout(X, y, ridge_lambda=ridge_lambda)  # noqa: E731
+    perf.add("readout_fit", count_flops(fit, model, X_train, y_train_pos))
+    peak["readout_fit"] = peak_bytes(fit, model, X_train, y_train_pos)
     model.fit_readout(X_train, y_train_pos, ridge_lambda=ridge_lambda)
+
+    predict = lambda mdl, X: mdl.predict(X)                                  # noqa: E731
+    infer = count_flops(predict, model, X_test[:1])
+    peak["inference"] = peak_bytes(predict, model, X_test[:1])
+    perf.add("eval", count_flops(predict, model, X_test))
+    perf.finish(model, inference=infer, peak=peak,
+                extra={"epochs_per_layer": epochs_per_layer, "theta": theta,
+                       "n_updates": n * epochs_per_layer * len(model.W), "batch_size": 1})
 
     pred_test_s = model.predict(X_test)
     pred_test = pred_test_s * ys + ym
@@ -315,7 +355,7 @@ def main(args):
         model, (mae, mse, r2) = train_and_evaluate(
             data, hidden=hidden, theta=theta, lr=args.lr,
             epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
-            ridge_lambda=args.ridge_lambda)
+            ridge_lambda=args.ridge_lambda, tag=tag)
 
         print(f"\n  -> Test (Originalskala)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}  (theta={theta:.4f})")
 

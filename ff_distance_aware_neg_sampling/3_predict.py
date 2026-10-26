@@ -1,11 +1,11 @@
 """
 3_predict.py – Distance-Aware Negative Sampling: prediction & metrics evaluation
 ===================================================================================
-Companion script #3 (of 3), mirroring regression_datasets/predict.py's output style.
+Companion script #3 (of 3), mirroring fo_basic/predict.py's output style.
 Loads each dataset's pre-trained models/<dataset>_<output>_ff_distance_aware.npz
 (written by 2_train_ff_regression.py), re-splits/re-standardizes the source dataset
 --runs times (same 80/20 recipe as 1_generate_ff_data.py's generate_ff_dataset(),
-one fresh seed per run -- the same convention regression_datasets/predict.py uses
+one fresh seed per run -- the same convention fo_basic/predict.py uses
 to evaluate its own fixed, pre-trained checkpoints against multiple held-out
 splits), and writes per dataset/output:
 

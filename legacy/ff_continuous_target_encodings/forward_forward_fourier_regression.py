@@ -7,7 +7,7 @@ embedding phi(y) via Random Fourier Features (RFF), concatenated with the input
 features x, and scored layer-by-layer with the classic Forward-Forward (Hinton)
 goodness/logistic-loss rule -- no backpropagation across layers.
 
-Pipeline (mirrors the two-file layout of regression_datasets/):
+Pipeline (mirrors the two-file layout of fo_basic/):
     1. FourierTargetEncoder(nn.Module): fixed (non-trainable) random projection
        y -> phi(y) in R^{d_y}.
     2. ForwardForwardFourierRegressor: a stack of FFLayer (Linear+ReLU) blocks.
@@ -22,7 +22,7 @@ Pipeline (mirrors the two-file layout of regression_datasets/):
 This script trains the model on a chosen dataset and saves a checkpoint
 (model + encoder buffers + scaler + target stats) to trained_models/. Companion
 script predict.py loads that checkpoint and reports MAE/MSE over held-out data,
-mirroring regression_datasets/predict.py's metrics_<mode>.csv convention.
+mirroring fo_basic/predict.py's metrics_<mode>.csv convention.
 
 Usage:
     python3 forward_forward_fourier_regression.py
@@ -76,7 +76,7 @@ OUT_DIR = "results"
 
 
 # ─── Dataset loaders (offline synthetic fallback, same convention as
-#     regression_datasets/forward_once_regression_multiple_optimized_LR.py) ───
+#     fo_basic/forward_once_regression_multiple_optimized_LR.py) ───
 
 def _synth(n, p, noise=0.3):
     rng = np.random.default_rng(SEED)

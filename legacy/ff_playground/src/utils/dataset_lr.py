@@ -1,6 +1,6 @@
 """Per-dataset lr_fo/lr_out lookup for the Forward-Forward training mode.
 
-Mirrors regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+Mirrors fo_basic/forward_once_regression_multiple_optimized_LR.py's
 DATASET_LR dict (a hand-tuned lr_fo/lr_out pair per dataset, found via a "v2 Grid-Search").
 Here the tuned values are persisted to dataset_lr.yml (in this same directory) instead of
 being hard-coded, so grid_search_lr.py can (re-)populate them per dataset without editing

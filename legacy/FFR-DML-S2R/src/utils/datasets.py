@@ -19,7 +19,7 @@ MACHINE_TOOL_WEAR = "machine_tool_wear"
 ENERGY_EFFICIENCY = "energy_efficiency"
 
 # Display names used for the "Saves/<approach>/..." directories, matching the dataset
-# names used in regression_datasets/forward_once_regression_multiple_optimized_LR.py.
+# names used in fo_basic/forward_once_regression_multiple_optimized_LR.py.
 APPROACH_NAMES = {
     FETCH_CALIFORNIA_HOUSING: "California_Housing",
     DIABETES: "Diabetes",
@@ -36,7 +36,7 @@ APPROACH_NAMES = {
 
 # Datasets with more than one target column. Each entry maps the dataset key to the
 # tuple of output/target column names it provides (mirroring the separate-network-per-
-# output handling in regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+# output handling in fo_basic/forward_once_regression_multiple_optimized_LR.py's
 # `main()`). Single-output datasets and CSV paths are absent from this dict.
 MULTI_OUTPUT_TARGETS = {
     ENERGY_EFFICIENCY: ("Heating_Load", "Cooling_Load"),
@@ -227,7 +227,7 @@ def load_raw_dataset(source, output_name=None):
     APPLIANCES_ENERGY, ENERGY_EFFICIENCY), it is fetched via sklearn, downloaded from the
     UCI Machine Learning Repository, or fetched via `ucimlrepo` (falling back to synthetic
     data if the download fails), matching the loaders in
-    regression_datasets/forward_once_regression_multiple_optimized_LR.py.
+    fo_basic/forward_once_regression_multiple_optimized_LR.py.
     MACHINE_TOOL_WEAR loads the local `datasets_csv/machine_tool_wear.csv` file.
 
     For multi-output datasets (see MULTI_OUTPUT_TARGETS/get_output_names), `output_name`

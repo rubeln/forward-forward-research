@@ -2,7 +2,7 @@
 """Grid search for the Forward-Forward mode's lr_fo/lr_out hyperparameters, per dataset.
 
 Mirrors the "v2 Grid-Search" mentioned in
-regression_datasets/forward_once_regression_multiple_optimized_LR.py's DATASET_LR comment:
+fo_basic/forward_once_regression_multiple_optimized_LR.py's DATASET_LR comment:
 train several (lr_fo, lr_out) candidates for a reduced number of epochs and keep the
 combination with the lowest validation (Eval MSE) loss. Results are persisted to
 utils/dataset_lr.yml via utils.dataset_lr.save_dataset_lr(), which main.py reads through
@@ -41,7 +41,7 @@ BASE_CONFIG_PATH = os.path.join("..", "config.yml")
 RESULTS_DIR = "grid_search_results"
 
 # Candidate values chosen by judgement, covering roughly the same order-of-magnitude
-# range as regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+# range as fo_basic/forward_once_regression_multiple_optimized_LR.py's
 # per-dataset DATASET_LR entries (lr_fo ~1e-4..5e-3, lr_out ~5e-3..4e-2). 5x5 = 25
 # combinations per dataset.
 LR_FO_GRID = [1e-4, 3e-4, 8e-4, 2e-3, 5e-3]
@@ -93,7 +93,7 @@ def grid_search_dataset(dataset, base_config, num_labeled, split, epochs):
     config["dataset_params"]["original_dataset_path"] = dataset
 
     # Multi-output datasets share one lr_fo/lr_out pair across all their outputs
-    # (mirroring regression_datasets' DATASET_LR, which is keyed by dataset name only),
+    # (mirroring fo_basic' DATASET_LR, which is keyed by dataset name only),
     # so the grid search only needs to run against the first output.
     output_name = get_output_names(dataset)[0]
     approach = get_approach_name(dataset, output_name)

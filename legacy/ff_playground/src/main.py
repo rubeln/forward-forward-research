@@ -232,7 +232,7 @@ def main(args):
 
     # Multi-output datasets (e.g. energy_efficiency) are trained as separate
     # single-output networks per output, mirroring
-    # regression_datasets/forward_once_regression_multiple_optimized_LR.py's per-output
+    # fo_basic/forward_once_regression_multiple_optimized_LR.py's per-output
     # handling. Single-output datasets just get (None,) and behave as before.
     for output_name in get_output_names(source):
         # Derive the "Saves/<approach>/..." directory name from the dataset (and output,

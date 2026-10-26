@@ -3,7 +3,7 @@ Residual Goodness Landscape - a Forward-Forward regressor
 =========================================================
 Hinton-style Forward-Forward (positive/negative passes, a goodness function,
 no backprop) adapted to regression, with the same two structural ideas as
-``../f_once_local_residual_cascade``: input skip connections into every layer
+``../fo_local_residual_cascade``: input skip connections into every layer
 and a residual cascade, so deep layers stay relevant.
 
 What each layer does

@@ -19,7 +19,7 @@ enhancements:
      y_true (theta_pos - alpha*|epsilon_k|), turning the static threshold into a
      continuous energy bowl and avoiding goodness collapse for near-miss negatives.
 
-This is a rewrite of regression_datasets/forward_once_regression_multiple.py for the
+This is a rewrite of fo_basic/forward_once_regression_multiple.py for the
 depth-wise curriculum idea -- same dataset loaders / CLI / plotting / checkpointing
 conventions, but the Forward-Once delta-rule regressor is replaced by a goodness +
 logistic-loss Forward-Forward regressor (see DepthWiseCurriculumFFRegressor below),
@@ -244,7 +244,7 @@ class CascadingFFRRegressor:
     label into inference -- r_{l-1} is always computable at test time too).
 
     Training is per-sample, online, and local (no backprop across layers), mirroring
-    ForwardOnceRegressor's delta rule (see regression_datasets/forward_once_regression
+    ForwardOnceRegressor's delta rule (see fo_basic/forward_once_regression
     _multiple.py) but applied independently at every layer against that layer's own
     local error e_l = r_l - y_true:
         d_l  = e_l * 2 * h_l * relu'(z_l)              (hidden-layer update, broadcasts

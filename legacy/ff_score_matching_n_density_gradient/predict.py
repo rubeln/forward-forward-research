@@ -8,7 +8,7 @@ via the same gradient-ascent inference rule used at training time: initialize y
 at the training target mean (or a random value in range) and run T steps of
 gradient ascent on the summed goodness sum_l G_l(x, y) w.r.t. y.
 
-Mirrors regression_datasets/predict.py's evaluation convention: repeats the
+Mirrors fo_basic/predict.py's evaluation convention: repeats the
 same train/test split recipe --runs times with different seeds, computes
 MAE/MSE on the held-out split (denormalized back to the original target
 scale) for each run, and writes a metrics_<dataset>_<output>.csv with one row
@@ -38,7 +38,7 @@ N_RUNS = 10
 
 def _split_and_scale(X, y, seed):
     """Same 80/20 split + StandardScaler/target-standardization used at training
-    time, but with a run-specific seed (matches regression_datasets/predict.py)."""
+    time, but with a run-specific seed (matches fo_basic/predict.py)."""
     rng = np.random.default_rng(seed)
     idx = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)

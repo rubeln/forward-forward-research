@@ -7,3 +7,7 @@ My tweaks:
 - Self-calibrating θ: an EMA of the mean positive/negative goodness, treated as constant in the gradient. This replaces the random-projection calibration probe entirely; a sharpness factor β=4 on the logistic was needed to get a usable gradient.
 - Negatives: y ± U(0.3, 2.0)·σ plus one foreign target from another sample. The foreign negative is the important one — without it the cheapest solution is "goodness peaks at the marginal mean of y, ignore x", i.e. a mean predictor.
 - Residual cascade with fresh negatives per depth, per-layer closed-form gain/offset calibration of the grid argmax, mini-batch local Adam, and validation-selected cascade depth.
+
+## Performance tracking
+
+`train.py` records FLOPs and memory footprint per dataset/target via `perf_tracker.py` and writes them to `performance/` (`performance_summary.csv` plus one `<Dataset>_<Target>_forward_forward.json` with cumulative FLOPs after each layer). FLOPs are measured by running one update / one inference on deep copies of the model with FLOP-counting arrays (matmul = 2·k per output, other arithmetic = 1 per element) and multiplying by how often it ran; `flops_train` are the goodness updates (incl. bump codes), `flops_freeze` the per-layer readout/calibration/negative generation, `flops_eval` depth selection and test profiling. Memory columns: parameter / optimiser-state / buffer bytes, peak heap of one one-batch layer update and of one inference call (`tracemalloc`), process RSS. Not counted: RNG, indexing/copies, Python overhead.

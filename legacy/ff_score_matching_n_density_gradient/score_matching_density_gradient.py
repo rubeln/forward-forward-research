@@ -25,7 +25,7 @@ Pipeline (mirrors ff_continuous_target_encodings/forward_forward_fourier_regress
 This script trains the model on a chosen dataset and saves a checkpoint
 (model + scaler + target stats) to trained_models/. Companion script predict.py
 loads that checkpoint and reports MAE/MSE over held-out data, mirroring
-regression_datasets/predict.py's metrics_<mode>.csv convention.
+fo_basic/predict.py's metrics_<mode>.csv convention.
 
 Usage:
     python3 score_matching_density_gradient.py
@@ -80,7 +80,7 @@ OUT_DIR = "results"
 
 
 # ─── Dataset loaders (offline synthetic fallback, same convention as
-#     regression_datasets/forward_once_regression_multiple_optimized_LR.py) ───
+#     fo_basic/forward_once_regression_multiple_optimized_LR.py) ───
 
 def _synth(n, p, noise=0.3):
     rng = np.random.default_rng(SEED)

@@ -9,8 +9,8 @@ synthetic linear problem of the same shape, exactly like the reference
 implementation.
 
 ``split_and_scale()`` reproduces the evaluation protocol used by
-``f_once_progressive_residual_regression/predict.py`` and
-``regression_datasets/predict.py`` (80/20 split driven by a seed,
+``fo_progressive_residual_regression/predict.py`` and
+``fo_basic/predict.py`` (80/20 split driven by a seed,
 ``StandardScaler`` on the features, mean/std standardisation of the target),
 so the metrics produced here are directly comparable with those projects.
 """

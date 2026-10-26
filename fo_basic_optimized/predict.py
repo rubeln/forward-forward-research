@@ -12,7 +12,7 @@ file imports from below.
 Those scripts train Forward-Once (and, for forward_once_regression_multiple.py, also Adam) on
 each dataset once and only plot the MSE curves over the training epochs. This script instead
 repeats the same train/test split recipe N_RUNS times per dataset/output combination, computes
-MAE/MSE on the held-out test split (denormalized back to the original target scale) for each
+MAE/RMSE on the held-out test split (denormalized back to the original target scale) for each
 run, and writes a metrics_<mode>.csv per dataset/output/mode with one row per run plus a final
 "mean" row -- mirroring ff_playground/src/predict.py's metrics_<mode>.csv output style.
 
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from forward_progr_res_reg import (
+from forward_once_regression_multiple_optimized_LR import (
     SEED, MAX_EP, SPLIT, MODELS_DIR,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
@@ -38,9 +38,10 @@ from forward_progr_res_reg import (
     load_bike_sharing, load_auto_mpg
 )
 
-OUT_DIR = "results_comparison_optimized_LR"
+OUT_DIR = "results_comparison_forward"
+OUT_DIR_BY_MODE = {"adam": "results_comparison_adam"}  # modes not listed use OUT_DIR
 N_RUNS = 5
-MODES = ["forward_forward"]
+MODES = ["forward_once"]
 
 # All known datasets. _load_model() looks up trained_models/ for each entry and
 # skips (with a warning) any dataset/output whose .pkl isn't present -- so this
@@ -176,7 +177,9 @@ def main(args):
                     df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
                     df.loc["mean"] = df.mean()
 
-                    metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
+                    out_dir = OUT_DIR_BY_MODE.get(mode, OUT_DIR)
+                    os.makedirs(out_dir, exist_ok=True)
+                    metrics_path = os.path.join(out_dir, f"{tag}_metrics_{mode}.csv")
                     df.to_csv(metrics_path, index=True, index_label="index")
                     print(f"  [{mode}] Metrics saved to {metrics_path} "
                           f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})")

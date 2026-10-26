@@ -1,6 +1,6 @@
 # Workspace Instructions
 
-This workspace contains a small set of Python workflows rather than a single packaged application. The main code paths are in [ff_playground](ff_playground) and [DML-S2R](DML-S2R); [toy-example](toy-example) is a separate California Housing demo, and [regression_datasets](regression_datasets) contains supporting scripts and outputs.
+This workspace contains a small set of Python workflows rather than a single packaged application. The main code paths are in [ff_playground](ff_playground) and [DML-S2R](DML-S2R); [toy-example](toy-example) is a separate California Housing demo, and [fo_basic](fo_basic) contains supporting scripts and outputs.
 
 ## Working Style
 

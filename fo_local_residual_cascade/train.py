@@ -31,6 +31,7 @@ import numpy as np
 
 from datasets import DATASETS, SEED, iter_outputs, split_and_scale
 from model import LocalResidualCascade
+from perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
 EPOCHS = 200
@@ -46,8 +47,9 @@ LAMBDA_COV = 0.01
 REG_CAP = 0.3            # anti-collapse gradient <= REG_CAP x local task gradient
 WEIGHT_DECAY = 10.0      # per epoch, not per update
 
-OUT_DIR = "results_comparison"
+OUT_DIR = "results_comparison_forward"
 MODELS_DIR = "trained_models"
+PROJECT = "fo_local_residual_cascade"
 MODE = "forward_once"    # file-name suffix, kept for cross-project comparability
 
 
@@ -77,6 +79,31 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
     best = {"val": float("inf"), "epoch": 0, "state": copy.deepcopy(model)}
     t0 = time.time()
 
+    # FLOPs are measured on one representative unit and multiplied by how often it ran
+    perf = PerfRun(PROJECT, dname, oname, MODE, arch,
+                   data=(X_fit, y_fit, X_val, y_val, X_te, y_te))
+    step_cost, row_cost = {}, {}
+    peak = {}
+    k = min(32, len(X_val))
+    n_updates = 0
+
+    def train_step_cost(idx, lr):
+        if len(idx) not in step_cost:
+            args = (model, X_fit[idx], y_fit[idx], lr)
+            step = lambda m, xb, yb, s: m.train_batch(xb, yb, s)  # noqa: E731
+            step_cost[len(idx)] = count_flops(step, *args)
+            if "train_step" not in peak:
+                peak["train_step"] = peak_bytes(step, *args)
+        return step_cost[len(idx)]
+
+    def eval_row_cost(kind):
+        key = (kind, model.active_depth if kind == "predict" else None)
+        if key not in row_cost:
+            fn = (lambda m, xb, yb: _mse(m, xb, yb)) if kind == "predict" else \
+                 (lambda m, xb, yb: m.select_depth(xb, yb))
+            row_cost[key] = count_flops(fn, model, X_val[:k], y_val[:k]) / k
+        return row_cost[key]
+
     for ep in range(1, cfg.epochs + 1):
         lr = cfg.lr * (LR_FLOOR + (1.0 - LR_FLOOR) *
                        0.5 * (1.0 + np.cos(np.pi * (ep - 1) / cfg.epochs)))
@@ -85,6 +112,8 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
             idx = perm[start:start + cfg.batch]
             if len(idx) < 2:
                 continue
+            perf.add("train", train_step_cost(idx, lr))
+            n_updates += 1
             model.train_batch(X_fit[idx], y_fit[idx], lr)
 
         # how many cascade terms to trust is itself selected on the validation split
@@ -92,6 +121,9 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
         hist["train"].append(_mse(model, X_fit, y_fit))
         hist["val"].append(_mse(model, X_val, y_val))
         hist["test"].append(_mse(model, X_te, y_te))
+        perf.add("eval", eval_row_cost("depth"), len(X_val))
+        perf.add("eval", eval_row_cost("predict"), len(X_fit) + len(X_val) + len(X_te))
+        perf.end_epoch(ep)
 
         if hist["val"][-1] < best["val"] - 1e-6:
             best = {"val": hist["val"][-1], "epoch": ep, "state": copy.deepcopy(model)}
@@ -105,11 +137,21 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
 
     best_model = best["state"]
     profile = best_model.depth_profile(X_te, y_te)
+    perf.add("eval", eval_row_cost("depth"), len(X_te) + len(X_val))
+    x1 = X_te[:1]
+    infer = count_flops(lambda m, xb: m.predict(xb), best_model, x1)
+    perf.add("eval", infer, len(X_te))
     print(f"  -> best epoch {best['epoch']}  depth={best_model.active_depth}  "
           f"val MSE={best['val']:.4f}  test MSE={_mse(best_model, X_te, y_te):.4f}  "
           f"({time.time() - t0:.1f}s)")
     print("     cumulative test MSE after layer: " +
           "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(profile)))
+
+    peak["inference"] = peak_bytes(lambda m, xb: m.predict(xb), best_model, x1)
+    perf.finish(best_model, inference=infer, peak=peak,
+                extra={"epochs_run": len(hist["train"]), "best_epoch": best["epoch"],
+                       "active_depth": best_model.active_depth,
+                       "n_updates": n_updates, "batch_size": cfg.batch})
 
     return {"model": best_model, "hist": hist, "profile": profile,
             "best_epoch": best["epoch"], "arch": arch,

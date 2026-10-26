@@ -55,7 +55,7 @@ def main(args):
     # Multi-output datasets (e.g. energy_efficiency) provide more than one target
     # column; each output is prepared into its own subtree so both can be trained as
     # separate single-output networks, mirroring
-    # regression_datasets/forward_once_regression_multiple_optimized_LR.py's per-output
+    # fo_basic/forward_once_regression_multiple_optimized_LR.py's per-output
     # handling. Single-output datasets/CSV paths just get (None,) and behave as before.
     for output_name in get_output_names(args.filename):
         ## read and scale data and save for training

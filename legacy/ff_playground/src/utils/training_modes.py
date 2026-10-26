@@ -27,7 +27,7 @@ def _apply_forward_forward_update(model, img0, img1, label, device, lr_fo=0.8e-3
     # fc1 layout: [0] L2Normalize (input), [1] Linear, [2] ReLU,
     #             [3] L2Normalize (hidden), [4] Linear (embedding, no activation).
     # Renormalizing after the ReLU (not just the raw input) keeps activation scale bounded
-    # across depth, matching regression_datasets/forward_once_regression_multiple_optimized_LR.py's
+    # across depth, matching fo_basic/forward_once_regression_multiple_optimized_LR.py's
     # bias_norm() renormalization after every hidden layer. Going through model.fc1[...] directly
     # (instead of model.forward_once()) keeps this manual replica in sync with the real module so
     # backprop, forward-forward, validate() and predict.py all see identical normalization.
