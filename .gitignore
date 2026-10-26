@@ -9,7 +9,7 @@ Saves/Superconductivity/*
 performance/
 results/
 results_plots/
-results_comparison/
+results_comparison_adam/
 results_comparison_forward/
 results_comparison_optimized_LR/
 data/

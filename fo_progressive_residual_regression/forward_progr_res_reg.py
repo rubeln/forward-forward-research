@@ -64,7 +64,7 @@ MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
 PROJECT   = "fo_progressive_residual_regression"
 
 VALID_MODES = ("forward_once", "adam")
-MODES = ["forward_once"]  # default; e.g. --modes adam or --modes forward_once,adam
+MODES = ["forward_once", "adam"]  # default; e.g. --modes adam or --modes forward_once,adam
 
 
 # ─── Hilfsfunktionen ────────────────────────────────────────────────────────

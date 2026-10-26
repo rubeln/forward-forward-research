@@ -1,0 +1,11 @@
+dataset,target,ff_distance_aware_neg_sampling_forward_model_state_bytes,ff_distance_aware_neg_sampling_forward_peak_train_step_bytes,ff_res_distance_aware_neg_sampling_forward_model_state_bytes,ff_res_distance_aware_neg_sampling_forward_peak_train_step_bytes,ff_residual_goodness_landscape_forward_model_state_bytes,ff_residual_goodness_landscape_forward_peak_train_step_bytes,fo_basic_forward_model_state_bytes,fo_basic_forward_peak_train_step_bytes,fo_basic_adam_model_state_bytes,fo_basic_adam_peak_train_step_bytes,fo_basic_optimized_forward_model_state_bytes,fo_basic_optimized_forward_peak_train_step_bytes,fo_local_residual_cascade_forward_model_state_bytes,fo_local_residual_cascade_forward_peak_train_step_bytes,fo_progressive_residual_regression_forward_model_state_bytes,fo_progressive_residual_regression_forward_peak_train_step_bytes
+Airfoil,Sound_Pressure,,,,,137688,272328,34896,76896,,,,,80352,265472,,
+Auto_MPG,MPG,,,,,143064,276776,36048,76912,,,,,85728,272640,,
+Bike_Sharing,Count,,,,,156504,288288,38928,76952,,,,,99168,310144,,
+California_Housing,MedHouseVal,,,,,145752,279072,36624,76920,,,,,88416,276248,,
+Concrete,Compressive_Strength,,,,,145752,279072,36624,76920,,,,,88416,276224,,
+Diabetes,Progress,,,,,151128,283680,37776,77008,113304,208584,,,93792,283392,,
+Energy_Efficiency,Cooling_Load,,,,,145752,279072,36624,76920,,,,,88416,276224,,
+Energy_Efficiency,Heating_Load,,,,,145752,279072,36624,76920,,,,,88416,276224,,
+Superconductivity,Critical_Temp,,,,,341976,556032,78672,149632,,,,,284640,575104,,
+Wine_Quality,Quality,,,,,153816,285984,38352,76944,,,,,96480,286976,,

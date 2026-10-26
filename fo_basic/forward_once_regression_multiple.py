@@ -54,7 +54,7 @@ OUT_DIR   = "results_plots"
 MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
 PROJECT   = "fo_basic"
 
-VALID_MODES = ("adam",) # "adam"
+VALID_MODES = ("forward_once", "adam") # "adam"
 MODES = list(VALID_MODES)  # default: train both; override via --modes
 
 

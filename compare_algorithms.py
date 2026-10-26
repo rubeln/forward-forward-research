@@ -1,170 +1,151 @@
 #!/usr/bin/env python3
 """
-Compare metrics between standard forward once regression and progressive residual regression.
+Compare all projects of this workspace (everything except ``legacy/``) in three CSV tables.
+
+A *project* is one variant of a project directory:
+
+  <dir>_forward   results in ``results_comparison_forward/`` (or ``results/`` for the ff_* projects),
+                  performance rows whose ``mode`` is not ``adam``
+  <dir>_adam      results in ``results_comparison_adam/``, performance rows with ``mode == adam``
+
+Output (one row per dataset/target, one column group per project, empty cell = no data):
+
+  comparison_error.csv    <project>_MAE, <project>_RMSE          (mean over the runs)
+  comparison_flops.csv    <project>_total_flops, <project>_inference_flops_per_sample
+  comparison_memory.csv   <project>_model_state_bytes, <project>_peak_train_step_bytes
+
+Sources: ``<dir>/<results dir>/<Dataset>_<Target>_metrics_<mode>.csv`` ("mean" row) and
+``<dir>/performance/performance_summary.csv``.  Stale ``*_metrics_adam.csv`` files inside a
+forward results dir are ignored; the adam dir only contributes ``*_metrics_adam.csv``.
+
+Usage:
+    python3 compare_algorithms.py
+    python3 compare_algorithms.py --out-dir comparisons
 """
 
 import argparse
 import csv
-import os
 from pathlib import Path
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--mode", default="forward_once",
-                    help="algorithm suffix of the metrics files to compare, "
-                         "e.g. forward_once, adam, forward_forward (default: forward_once)")
-args = parser.parse_args()
-mode = args.mode
-# The progressive directory stores its forward-once results under the "forward_forward" suffix
-progressive_mode = "forward_forward" if mode == "forward_once" else mode
+EXCLUDED_DIRS = {"legacy", "comparisons"}
+FORWARD_RESULT_DIRS = ("results_comparison_forward", "results")   # first existing one wins
+ADAM_RESULT_DIR = "results_comparison_adam"
+FORWARD_SUFFIXES = ("forward_forward", "forward_once")             # preferred first
+KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superconductivity",
+                  "Concrete", "Airfoil", "Wine_Quality", "Bike_Sharing", "Auto_MPG",
+                  "Appliances_Energy")
 
-# Directories containing the results
-# standard_dir = Path("fo_basic/results_comparison_optimized_LR")
-# standard_dir = Path("ff_distance_aware_neg_sampling/results")
-# progressive_dir = Path("ff_res_distance_aware_neg_sampling/results")
-# progressive_dir = Path("fo_progressive_residual_regression/results_comparison_optimized_LR")
-standard_dir = Path("ff_residual_goodness_landscape/results")
-progressive_dir = Path("fo_local_residual_cascade/results_comparison_forward")
+# output file -> [(column in performance_summary.csv, fallback column)]
+PERF_TABLES = {
+    "comparison_flops.csv": [("total_flops", None),
+                             ("inference_flops_per_sample", None)],
+    "comparison_memory.csv": [("model_state_bytes", None),
+                              ("peak_train_step_bytes", "peak_train_bytes")],  # ff_* projects name it so
+}
 
 
-# Get all CSV files from progressive dir (these exist in both)
-progressive_files = sorted(progressive_dir.glob(f"*_metrics_{progressive_mode}.csv"))
+def split_tag(tag: str) -> tuple:
+    """``<Dataset>_<Target>`` -> (dataset, target)."""
+    for d in KNOWN_DATASETS:
+        if tag.startswith(d + "_"):
+            return d, tag[len(d) + 1:]
+    return tag, ""
 
-results = []
 
-for prog_file in progressive_files:
-    filename = prog_file.name
-    standard_file = standard_dir / filename.replace(f"_metrics_{progressive_mode}.csv", f"_metrics_{mode}.csv")
-    
-    if not standard_file.exists():
-        print(f"Skipping {filename} - not found in standard regression")
-        continue
-    
-    # Read both files
-    standard_data = {}
-    with open(standard_file, 'r') as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            if row['index'] == 'mean':
-                standard_data = row
-                break
-    
-    progressive_data = {}
-    with open(prog_file, 'r') as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            if row['index'] == 'mean':
-                progressive_data = row
-                break
-    
-    if not standard_data or not progressive_data:
-        print(f"Skipping {filename} - missing mean row")
-        continue
-    
-    # Extract mean values
-    standard_mae = float(standard_data['MAE'])
-    standard_rmse = float(standard_data['RMSE'])
-    
-    progressive_mae = float(progressive_data['MAE'])
-    progressive_rmse = float(progressive_data['RMSE'])
-    
-    # Determine which is better (lower is better for both MAE and RMSE)
-    mae_winner = "Progressive" if progressive_mae < standard_mae else "Standard"
-    rmse_winner = "Progressive" if progressive_rmse < standard_rmse else "Standard"
-    
-    # Overall winner (more wins)
-    if (mae_winner == "Progressive" and rmse_winner == "Progressive"):
-        overall_winner = "Progressive"
-    elif (mae_winner == "Standard" and rmse_winner == "Standard"):
-        overall_winner = "Standard"
-    else:
-        overall_winner = "Tie"
-    
-    # Extract dataset name from filename
-    dataset_name = filename.replace(f"_metrics_{progressive_mode}.csv", "")
-    
-    results.append({
-        "Dataset": dataset_name,
-        "Standard_MAE": standard_mae,
-        "Progressive_MAE": progressive_mae,
-        "MAE_Winner": mae_winner,
-        "MAE_Diff": abs(standard_mae - progressive_mae),
-        "Standard_RMSE": standard_rmse,
-        "Progressive_RMSE": progressive_rmse,
-        "RMSE_Winner": rmse_winner,
-        "RMSE_Diff": abs(standard_rmse - progressive_rmse),
-        "Overall_Winner": overall_winner,
-    })
+def project_dirs(root: Path):
+    for d in sorted(root.iterdir()):
+        if not d.is_dir() or d.name.startswith((".", "_")) or d.name in EXCLUDED_DIRS:
+            continue
+        if any((d / n).is_dir() for n in (*FORWARD_RESULT_DIRS, ADAM_RESULT_DIR, "performance")):
+            yield d
 
-# Calculate summary statistics
-standard_mae_wins = sum(1 for r in results if r["MAE_Winner"] == "Standard")
-progressive_mae_wins = sum(1 for r in results if r["MAE_Winner"] == "Progressive")
-mae_ties = sum(1 for r in results if r["MAE_Winner"] == "Tie")
 
-standard_rmse_wins = sum(1 for r in results if r["RMSE_Winner"] == "Standard")
-progressive_rmse_wins = sum(1 for r in results if r["RMSE_Winner"] == "Progressive")
-rmse_ties = sum(1 for r in results if r["RMSE_Winner"] == "Tie")
+def read_mean_row(path: Path) -> dict:
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("index") == "mean":
+                rmse = row.get("RMSE") or (str(float(row["MSE"]) ** 0.5) if row.get("MSE") else "")
+                return {"MAE": row.get("MAE", ""), "RMSE": rmse}
+    return {}
 
-standard_overall_wins = sum(1 for r in results if r["Overall_Winner"] == "Standard")
-progressive_overall_wins = sum(1 for r in results if r["Overall_Winner"] == "Progressive")
-overall_ties = sum(1 for r in results if r["Overall_Winner"] == "Tie")
 
-# Save results
-output_file = Path("algorithm_comparison.csv")
-with open(output_file, 'w', newline='') as f:
-    writer = csv.DictWriter(f, fieldnames=[
-        "Dataset", "Standard_MAE", "Progressive_MAE", "MAE_Winner", "MAE_Diff",
-        "Standard_RMSE", "Progressive_RMSE", "RMSE_Winner", "RMSE_Diff", "Overall_Winner"
-    ])
-    writer.writeheader()
-    for result in results:
-        writer.writerow(result)
-print(f"\nDetailed comparison saved to: {output_file}")
+def collect_metrics(d: Path) -> dict:
+    """{variant: {tag: {"MAE":..., "RMSE":...}}} for one project directory."""
+    out = {}
+    forward_dir = next((d / n for n in FORWARD_RESULT_DIRS if (d / n).is_dir()), None)
+    if forward_dir:
+        found = {}
+        for suffix in FORWARD_SUFFIXES:                  # a preferred suffix wins per dataset
+            for path in forward_dir.glob(f"*_metrics_{suffix}.csv"):
+                tag = path.name[: -len(f"_metrics_{suffix}.csv")]
+                if tag not in found and (row := read_mean_row(path)):
+                    found[tag] = row
+        out["forward"] = found
+    if (d / ADAM_RESULT_DIR).is_dir():
+        out["adam"] = {
+            path.name[: -len("_metrics_adam.csv")]: row
+            for path in (d / ADAM_RESULT_DIR).glob("*_metrics_adam.csv")
+            if (row := read_mean_row(path))}
+    return out
 
-# Save summary
-summary_file = Path("algorithm_comparison_summary.csv")
-summary_data = [
-    ["Metric", "Standard Wins", "Progressive Wins", "Ties"],
-    ["MAE", standard_mae_wins, progressive_mae_wins, mae_ties],
-    ["RMSE", standard_rmse_wins, progressive_rmse_wins, rmse_ties],
-    ["Overall", standard_overall_wins, progressive_overall_wins, overall_ties],
-]
-with open(summary_file, 'w', newline='') as f:
-    writer = csv.writer(f)
-    writer.writerows(summary_data)
-print(f"Summary saved to: {summary_file}\n")
 
-# Print results
-print("=" * 100)
-print("ALGORITHM COMPARISON: Standard Forward Once vs Progressive Residual Regression")
-print("=" * 100)
-print("\nDetailed Results (Lower MAE/RMSE is better):\n")
-print(f"{'Dataset':<50} {'MAE Winner':<15} {'RMSE Winner':<15} {'Overall Winner':<15}")
-print("-" * 100)
-for result in results:
-    print(f"{result['Dataset']:<50} {result['MAE_Winner']:<15} {result['RMSE_Winner']:<15} {result['Overall_Winner']:<15}")
+def collect_performance(d: Path) -> dict:
+    """{variant: {tag: row}}; the directory defines the project, not the file's ``project`` column."""
+    path = d / "performance" / "performance_summary.csv"
+    out = {}
+    if not path.exists():
+        return out
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            variant = "adam" if row.get("mode") == "adam" else "forward"
+            out.setdefault(variant, {})[f"{row['dataset']}_{row['output']}"] = row
+    return out
 
-print("\n" + "=" * 100)
-print("SUMMARY")
-print("=" * 100)
-print(f"\nMAE Metric:")
-print(f"  - Standard algorithm wins: {standard_mae_wins} datasets")
-print(f"  - Progressive algorithm wins: {progressive_mae_wins} datasets")
-print(f"  - Ties: {mae_ties} datasets")
 
-print(f"\nRMSE Metric:")
-print(f"  - Standard algorithm wins: {standard_rmse_wins} datasets")
-print(f"  - Progressive algorithm wins: {progressive_rmse_wins} datasets")
-print(f"  - Ties: {rmse_ties} datasets")
+def write_table(path: Path, projects: list, columns: list, data: dict, tags: list) -> None:
+    """columns: [(header suffix, getter(row) -> value)], data: {project: {tag: row}}."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["dataset", "target"] + [f"{p}_{name}" for p in projects for name, _ in columns])
+        for tag in tags:
+            row = list(split_tag(tag))
+            for p in projects:
+                src = data[p].get(tag)
+                row += [get(src) if src else "" for _, get in columns]
+            w.writerow(row)
+    print(f"  {path}  ({len(tags)} rows x {len(projects)} projects)")
 
-print(f"\nOverall:")
-print(f"  - Standard algorithm wins overall: {standard_overall_wins} datasets")
-print(f"  - Progressive algorithm wins overall: {progressive_overall_wins} datasets")
-print(f"  - Ties: {overall_ties} datasets")
 
-# Determine overall winner
-if progressive_overall_wins > standard_overall_wins:
-    print(f"\n🏆 OVERALL WINNER: Progressive Residual Regression ({progressive_overall_wins} datasets)")
-elif standard_overall_wins > progressive_overall_wins:
-    print(f"\n🏆 OVERALL WINNER: Standard Forward Once Regression ({standard_overall_wins} datasets)")
-else:
-    print(f"\n🏆 RESULT: Tied ({overall_ties} ties)")
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parent)
+    ap.add_argument("--out-dir", type=Path, default=Path("comparisons"))
+    args = ap.parse_args()
+
+    metrics, perf, projects = {}, {}, []
+    for d in project_dirs(args.root):
+        m, p = collect_metrics(d), collect_performance(d)
+        for variant in ("forward", "adam"):
+            if variant in m or variant in p:
+                name = f"{d.name}_{variant}"
+                projects.append(name)
+                metrics[name], perf[name] = m.get(variant, {}), p.get(variant, {})
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+
+    print("Projects:")
+    for name in projects:
+        print(f"  {name:<50s} metrics: {len(metrics[name]):>2d} datasets   "
+              f"performance: {len(perf[name]):>2d} datasets")
+
+    tags = sorted({t for name in projects for t in (*metrics[name], *perf[name])}, key=split_tag)
+    print("\nWritten:")
+    write_table(args.out_dir / "comparison_error.csv", projects,
+                [("MAE", lambda r: r["MAE"]), ("RMSE", lambda r: r["RMSE"])], metrics, tags)
+    for fname, cols in PERF_TABLES.items():
+        columns = [(col, lambda r, c=col, fb=fallback: r.get(c) or (r.get(fb) if fb else "") or "")
+                   for col, fallback in cols]
+        write_table(args.out_dir / fname, projects, columns, perf, tags)
+
+
+if __name__ == "__main__":
+    main()
