@@ -1,6 +1,6 @@
 # Workspace Instructions
 
-This workspace contains a small set of Python workflows rather than a single packaged application. The main code paths are in [ff_playground](ff_playground) and [DML-S2R](DML-S2R); [toy-example](toy-example) is a separate California Housing demo, and [fo_basic](fo_basic) contains supporting scripts and outputs.
+This workspace contains a small set of Python workflows rather than a single packaged application. The main code paths are in the legacy dir under [ff_playground](ff_playground) and [DML-S2R](DML-S2R); [toy-example](toy-example) is a separate California Housing demo, and [fo_basic](fo_basic) contains supporting scripts and outputs.
 
 ## Working Style
 
@@ -27,11 +27,11 @@ This workspace contains a small set of Python workflows rather than a single pac
 
 ## Useful Entry Points
 
-- [ff_playground/src/main.py](ff_playground/src/main.py)
-- [ff_playground/src/createPairs.py](ff_playground/src/createPairs.py)
-- [ff_playground/src/predict.py](ff_playground/src/predict.py)
-- [ff_playground/src/networkmodel.py](ff_playground/src/networkmodel.py)
-- [ff_playground/src/training_modes.py](ff_playground/src/training_modes.py)
-- [ff_playground/src/utils/datasets.py](ff_playground/src/utils/datasets.py)
+- [legacy/ff_playground/src/main.py](legacy/ff_playground/src/main.py)
+- [legacy/ff_playground/src/createPairs.py](legacy/ff_playground/src/createPairs.py)
+- [legacy/ff_playground/src/predict.py](legacy/ff_playground/src/predict.py)
+- [legacy/ff_playground/src/networkmodel.py](legacy/ff_playground/src/networkmodel.py)
+- [legacy/ff_playground/src/training_modes.py](legacy/ff_playground/src/training_modes.py)
+- [legacy/ff_playground/src/utils/datasets.py](legacy/ff_playground/src/utils/datasets.py)
 - [toy-example/forward_once_california.py](toy-example/forward_once_california.py)
 - [toy-example/predict_forward_once.py](toy-example/predict_forward_once.py)
