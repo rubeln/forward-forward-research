@@ -35,7 +35,7 @@ from forward_once_regression_multiple_optimized_LR import (
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
-    load_bike_sharing, load_auto_mpg
+    load_bike_sharing, load_auto_mpg, load_appliances_energy
 )
 
 OUT_DIR = "results_comparison_forward"
@@ -60,6 +60,7 @@ DATASETS = [
     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
 ]
 
 
