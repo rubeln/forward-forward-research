@@ -34,6 +34,11 @@ FORWARD_SUFFIXES = ("forward_forward", "forward_once")             # preferred f
 KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superconductivity",
                   "Concrete", "Airfoil", "Wine_Quality", "Bike_Sharing", "Auto_MPG",
                   "Appliances_Energy")
+# project columns in output order (<dir>_<variant>); unlisted projects go last
+PROJECT_ORDER = ("fo_basic_adam", "fo_progressive_residual_regression_adam", "adam_local_residual_cascade_adam",
+                 "fo_basic_forward", "fo_progressive_residual_regression_forward", "fo_local_residual_cascade_forward",
+                 "ff_distance_aware_neg_sampling_forward", "ff_res_distance_aware_neg_sampling_forward",
+                 "ff_residual_goodness_landscape_forward")
 
 # output file -> [(column in performance_summary.csv, fallback column)]
 PERF_TABLES = {
@@ -131,6 +136,8 @@ def main() -> None:
                 projects.append(name)
                 metrics[name], perf[name] = m.get(variant, {}), p.get(variant, {})
     args.out_dir.mkdir(parents=True, exist_ok=True)
+
+    projects.sort(key=lambda name: PROJECT_ORDER.index(name) if name in PROJECT_ORDER else len(PROJECT_ORDER))
 
     print("Projects:")
     for name in projects:

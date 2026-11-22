@@ -44,17 +44,15 @@ CSV_SPECS = {
 
 # <project dir>_<variant> -> table column label
 PROJECT_LABELS = {
-    "fo_basic_forward": "Forward-Once\nbaseline",
-    "fo_basic_adam": "Adam\nbaseline",
-    "fo_basic_optimized_forward": "Forward-Once\ntuned LR",
-    "fo_basic_optimized_adam": "Adam\ntuned LR",
-    "fo_progressive_residual_regression_forward": "Progressive\nResidual (FO)",
-    "fo_progressive_residual_regression_adam": "Progressive\nResidual (Adam)",
-    "fo_local_residual_cascade_forward": "Residual Cascade\nforward-only",
-    "adam_local_residual_cascade_adam": "Residual Cascade\nAdam",
-    "ff_distance_aware_neg_sampling_forward": "Distance-Aware\nNegatives (FF)",
-    "ff_res_distance_aware_neg_sampling_forward": "Residual Distance-\nAware Neg. (FF)",
-    "ff_residual_goodness_landscape_forward": "Goodness\nLandscape (FF)",
+    "fo_basic_adam": "Adam-Base",
+    "fo_progressive_residual_regression_adam": "Adam-ResC",
+    "adam_local_residual_cascade_adam": "Adam-ResC+",
+    "fo_basic_forward": "FO-Base",
+    "fo_progressive_residual_regression_forward": "FO-ResC",
+    "fo_local_residual_cascade_forward": "FO-ResC+",
+    "ff_distance_aware_neg_sampling_forward": "FF-Base",
+    "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
+    "ff_residual_goodness_landscape_forward": "FF-ResDA+",
 }
 
 
@@ -68,7 +66,9 @@ def fmt(value):
 
 
 def build_table(df, suffix, divisor=1):
-    cols = [c for c in df.columns[2:] if c.endswith("_" + suffix)]
+    order = {name: i for i, name in enumerate(PROJECT_LABELS)}
+    cols = sorted((c for c in df.columns[2:] if c.endswith("_" + suffix)),
+                  key=lambda c: order.get(c[: -len(suffix) - 1], len(order)))
     table = df[cols].apply(pd.to_numeric, errors="coerce") / divisor
     table.columns = [c[: -len(suffix) - 1] for c in cols]
     table.index = df["dataset"].str.replace("_", " ") + " (" + df["target"].str.replace("_", " ") + ")"
