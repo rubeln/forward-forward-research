@@ -1,7 +1,7 @@
 """Figure 6: validation checkpointing curve of the cascade layers.
 
-Left axis: validation MSE V_l of the raw readout against the layer's residual target (every E_val
-epochs and after the last epoch). Right axis: training cross-entropy. The epoch with the lowest V_l
+Left axis: validation MSE V^(l) of the raw readout against the layer's residual target (every E_val
+epochs and after the last epoch). Right axis: training cross-entropy. The epoch with the lowest V^(l)
 is the one the code retains; the last epoch is marked to show the overfitting that this avoids.
 
 The default config (lr 3e-3, weight decay 1) only overfits layer 1 by ~1 %, so this figure uses
@@ -35,15 +35,15 @@ def main():
         ax2.grid(False)
         ax.set_zorder(ax2.get_zorder() + 1)
         ax.patch.set_visible(False)
-        ax.plot(ep, v, "-o", color=BLUE, ms=2.5, label=r"validation MSE $V_l$")
+        ax.plot(ep, v, "-o", color=BLUE, ms=2.5, label=r"validation MSE $V^{(l)}$")
         ax.axvline(ep[k], color="k", ls=":", lw=1.0)
-        ax.plot(ep[k], v[k], "*", color="k", ms=9, zorder=5, label=r"retained (lowest $V_l$)")
+        ax.plot(ep[k], v[k], "*", color="k", ms=9, zorder=5, label=r"retained (lowest $V^{(l)}$)")
         ax.plot(ep[-1], v[-1], "s", color=VERMILION, ms=5, zorder=5, label="last epoch")
         ax.annotate(f"retained (epoch {ep[k]})", (ep[k], v[k]), xytext=(10, -4),
                     textcoords="offset points", fontsize=8, va="top",
                     bbox=dict(fc="white", ec="none", alpha=0.8, pad=1))
-        ax.set_ylabel(rf"$V_{level + 1}$ (val. MSE)")
-        ax.set_title(f"({'abc'[level]}) layer {level + 1}:  $V$ at last epoch = {v[-1]:.3f} "
+        ax.set_ylabel(rf"$V^{{({level + 1})}}$ (val. MSE)")
+        ax.set_title(f"({'abc'[level]}) layer {level + 1}:  $V^{{({level + 1})}}$ at last epoch = {v[-1]:.3f} "
                      f"vs. retained {v[k]:.3f}", loc="left", fontsize=9, pad=2)
         if v.max() / v.min() > 5:
             ax.set_yscale("log")

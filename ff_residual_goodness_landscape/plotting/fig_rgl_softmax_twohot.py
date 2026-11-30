@@ -43,7 +43,7 @@ def main():
     ax = axes[0]
     ax.bar(g, varpi, width=width, color=SKY, edgecolor=BLUE, linewidth=0.4)
     ax.axvline(y, color="k", ls="--", lw=1.0, label=r"target $r$")
-    ax.set_ylabel(r"$\varpi_{l,m}$")
+    ax.set_ylabel(r"$\varpi^{(l)}_m$")
     ax.set_title("(a) two-hot target", loc="left", fontsize=9, pad=2)
     ax.legend(loc="upper right", frameon=False)
 
@@ -58,12 +58,12 @@ def main():
         out_rows.append((label, mean, float(p.max())))
         ax.bar(g, p, width=width, color=ORANGE, edgecolor=VERMILION, linewidth=0.4)
         ax.axvline(y, color="k", ls="--", lw=1.0)
-        ax.axvline(mean, color=GREEN, ls="-", lw=1.4, label=r"readout $\sum_m p_m v_m$")
-        ax.set_ylabel(r"$p_{l,m}(x)$")
+        ax.axvline(mean, color=GREEN, ls="-", lw=1.4, label=r"readout $\sum_m p^{(l)}_m v^{(l)}_m$")
+        ax.set_ylabel(r"$p^{(l)}_m(x)$")
         ax.set_title(f"({letter}) {label}", loc="left", fontsize=9, pad=2)
         if key == "init":
             ax.legend(loc="upper right", frameon=False)
-    axes[-1].set_xlabel(r"grid value $v_{l,m}$ (standardised residual)")
+    axes[-1].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
     ymax = max(varpi.max(), max(r[2] for r in out_rows)) * 1.1
     axes[0].set_ylim(0, ymax)
     fig.tight_layout()

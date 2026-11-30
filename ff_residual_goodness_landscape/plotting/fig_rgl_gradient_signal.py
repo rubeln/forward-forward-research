@@ -120,16 +120,16 @@ def main():
     width = 0.8 * (g[1] - g[0])
     fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 5.2), sharex=True)
     axes[0].bar(g, p[i], width=width, color=ORANGE, edgecolor=VERMILION, linewidth=0.4)
-    axes[0].set_ylabel(r"$p_{l,m}$")
+    axes[0].set_ylabel(r"$p^{(l)}_m$")
     axes[1].bar(g, t[i], width=width, color=SKY, edgecolor=BLUE, linewidth=0.4)
-    axes[1].set_ylabel(r"$\varpi_{l,m}$")
+    axes[1].set_ylabel(r"$\varpi^{(l)}_m$")
     colors = np.where(dG[i] >= 0, VERMILION, BLUE)
     axes[2].bar(g, dG[i], width=width, color=colors, linewidth=0)
     axes[2].axhline(0, color="k", lw=0.6)
-    axes[2].set_ylabel(r"$\partial L/\partial G_{l,m}$")
-    axes[2].set_xlabel(r"grid value $v_{l,m}$ (standardised residual)")
-    titles = (r"(a) softmax distribution $p_{l,m}$", r"(b) two-hot target $\varpi_{l,m}$",
-              r"(c) gradient $\partial L/\partial G_{l,m}=\chi\,(p_{l,m}-\varpi_{l,m})$")
+    axes[2].set_ylabel(r"$\partial L/\partial G^{(l)}_m$")
+    axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
+    titles = (r"(a) softmax distribution $p^{(l)}_m$", r"(b) two-hot target $\varpi^{(l)}_m$",
+              r"(c) gradient $\partial L/\partial G^{(l)}_m=\chi\,(p^{(l)}_m-\varpi^{(l)}_m)$")
     for ax, lab in zip(axes, titles):
         ax.axvline(tgt[i], color="k", ls="--", lw=1.0, label=r"target $r$" if lab == titles[0] else None)
         ax.set_title(lab, loc="left", fontsize=9, pad=2)
