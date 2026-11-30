@@ -13,3 +13,7 @@ Workflow: `python3 generate_data.py`, `python3 train.py`, `python3 predict.py` (
 ## Performance tracking
 
 `train.py` records FLOPs and memory footprint per dataset/target via `perf_tracker.py` and writes them to `performance/` (`performance_summary.csv` plus one `<Dataset>_<Target>_forward_forward.json` with cumulative FLOPs after each layer). FLOPs are measured by running one update / one inference on deep copies of the model with FLOP-counting arrays (matmul = 2·k per output, other arithmetic = 1 per element) and multiplying by how often it ran; `flops_train` are the goodness updates (incl. two-hot targets), `flops_checkpoint` the validation checkpoint evaluations and the propagation of the validation residual, `flops_freeze` the per-layer readout/calibration, `flops_eval` depth selection and test profiling. Memory columns: parameter / optimiser-state / buffer bytes, peak heap of one one-batch layer update and of one inference call (`tracemalloc`), process RSS. Not counted: RNG, indexing/copies, Python overhead.
+
+## Thesis figures
+
+`plotting/fig_rgl_softmax_twohot.py`, `plotting/fig_rgl_gradient_signal.py` and `plotting/fig_rgl_validation_checkpoint.py` (shared helpers in `plotting/common.py`) write the PDFs to `../plots/`; run each from `plotting/` with `../../.venv/bin/python <script>.py` (needs the `data/*.npz` from `generate_data.py`). They only log/plot; the model and training code are untouched.
