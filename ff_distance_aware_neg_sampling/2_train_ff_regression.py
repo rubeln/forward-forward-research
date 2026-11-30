@@ -35,17 +35,17 @@ import numpy as np
 
 from perf_tracker import PerfRun, count_flops, peak_bytes, peak_bytes_scaled, split_tag
 
-# ─── Seed & Hyperparameter ──────────────────────────────────────────────────
+# ─── Seed & Hyperparameters ─────────────────────────────────────────────────
 
 SEED = 42
 np.random.seed(SEED)
 
-HIDDEN           = [64, 32, 16]   # Goodness-Schichten (input(+y) -> 64 -> 32 -> 16)
-THETA            = 2.0            # Goodness-Schwelle theta (gemeinsam fuer alle Schichten)
+HIDDEN           = [64, 32, 16]   # Goodness layers (input(+y) -> 64 -> 32 -> 16)
+THETA            = 2.0            # Goodness threshold theta (shared across all layers)
 LR_FF            = 0.8e-3
 EPOCHS_PER_LAYER = 66
 GRAD_CLIP        = 1.0
-RIDGE_LAMBDA     = 1.0            # L2-Regularisierung des analytischen Readout-Kopfes
+RIDGE_LAMBDA     = 1.0            # L2 regularization of the analytic readout head
 
 DATA_DIR   = "data"
 MODELS_DIR = "models"
@@ -53,7 +53,7 @@ PROJECT    = "ff_distance_aware_neg_sampling"
 MODE       = "forward_forward"   # same suffix as 3_predict.py
 
 
-# ─── Numerisch stabile Hilfsfunktionen ──────────────────────────────────────
+# ─── Numerically stable helper functions ────────────────────────────────────
 
 def relu(x: np.ndarray) -> np.ndarray:
     return np.maximum(0.0, x)
@@ -201,7 +201,7 @@ def _train_layer(W: np.ndarray, A_pos: np.ndarray, A_neg_list: list,
     return W, mean_loss
 
 
-# ─── Analytischer Ridge-Regression-Readout ──────────────────────────────────
+# ─── Analytic Ridge regression readout ──────────────────────────────────────
 
 def _ridge_fit(R: np.ndarray, y: np.ndarray, ridge_lambda: float) -> np.ndarray:
     """Closed-form Ridge Regression: w = (R_b^T R_b + lambda*I)^-1 R_b^T y,
@@ -217,7 +217,7 @@ def _ridge_predict(R: np.ndarray, w: np.ndarray) -> np.ndarray:
     return R_b @ w
 
 
-# ─── Metriken ────────────────────────────────────────────────────────────────
+# ─── Metrics ─────────────────────────────────────────────────────────────────
 
 def _metrics(pred: np.ndarray, true: np.ndarray) -> tuple:
     err = pred - true
@@ -229,7 +229,7 @@ def _metrics(pred: np.ndarray, true: np.ndarray) -> tuple:
     return mae, mse, r2
 
 
-# ─── Modell speichern ────────────────────────────────────────────────────────
+# ─── Saving the model ────────────────────────────────────────────────────────
 
 def save_model(path: str, model: DistanceAwareFFRegressor):
     payload = {f"W_{l}": W for l, W in enumerate(model.W)}
@@ -240,7 +240,7 @@ def save_model(path: str, model: DistanceAwareFFRegressor):
     np.savez(path, **payload)
 
 
-# ─── Training & Evaluation pro Datensatz ────────────────────────────────────
+# ─── Training & evaluation per dataset ──────────────────────────────────────
 
 def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
                        epochs_per_layer=EPOCHS_PER_LAYER, grad_clip=GRAD_CLIP,
@@ -252,8 +252,8 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
     model = DistanceAwareFFRegressor(X_train.shape[1], hidden=hidden, theta=theta, seed=seed)
     rng = np.random.default_rng(seed + 1)
 
-    # FLOPs/Speicher: Training ist eine Python-Schleife ueber Samples -> auf wenigen Zeilen
-    # messen (1 vs. 2 Epochen trennt Epochenkosten von Einmalkosten) und hochrechnen.
+    # FLOPs/memory: training is a Python loop over samples -> measure on a few rows
+    # (1 vs. 2 epochs separates per-epoch cost from one-off cost) and extrapolate.
     dname, oname = split_tag(tag)
     arch = f"{X_train.shape[1]}(+y)->" + "->".join(str(h) for h in hidden)
     perf = PerfRun(PROJECT, dname, oname, MODE, arch,
@@ -270,8 +270,8 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
 
     one = count_flops(train_probe, *rows(k, 1))
     epoch = count_flops(train_probe, *rows(k, 2)) - one
-    perf.add("train", epoch / k, n * epochs_per_layer)     # SGD-Schritte aller Schichten
-    perf.add("forward", (one - epoch) / k, n)              # Eingaben/Aktivierungen zwischen den Schichten
+    perf.add("train", epoch / k, n * epochs_per_layer)     # SGD steps of all layers
+    perf.add("forward", (one - epoch) / k, n)              # inputs/activations between layers
     peak = {"train": peak_bytes_scaled(train_probe, lambda r: rows(r, 1), n)}
 
     model.train(X_train, y_train_pos, y_train_neg, lr=lr, epochs_per_layer=epochs_per_layer,
@@ -298,7 +298,7 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
     return model, (mae, mse, r2)
 
 
-# ─── Hauptprogramm ───────────────────────────────────────────────────────────
+# ─── Main program ────────────────────────────────────────────────────────────
 
 def main(args):
     os.makedirs(MODELS_DIR, exist_ok=True)
@@ -313,10 +313,10 @@ def main(args):
 
     print("=" * 62)
     print("  Forward-Forward Regression -- Distance-Aware Negative Sampling")
-    print(f"  Architektur : input(+y) -> {' -> '.join(str(h) for h in hidden)}")
+    print(f"  Architecture: input(+y) -> {' -> '.join(str(h) for h in hidden)}")
     print(f"  theta={args.theta}  lr={args.lr}  epochs_per_layer={args.epochs_per_layer}  "
           f"ridge_lambda={args.ridge_lambda}")
-    print(f"  Eingabe     : {DATA_DIR}/   |   Ausgabe: {MODELS_DIR}/")
+    print(f"  Input       : {DATA_DIR}/   |   Output: {MODELS_DIR}/")
     print("=" * 62)
 
     summary = []
@@ -332,16 +332,16 @@ def main(args):
             epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
             ridge_lambda=args.ridge_lambda, tag=tag)
 
-        print(f"\n  -> Test (Originalskala)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
+        print(f"\n  -> Test (original scale)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
 
         model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware.npz")
         save_model(model_path, model)
-        print(f"  -> Modell gespeichert: {model_path}")
+        print(f"  -> Model saved: {model_path}")
 
         summary.append((tag, mae, mse, r2))
 
     print(f"\n{'='*62}")
-    print("  Zusammenfassung")
+    print("  Summary")
     print("=" * 62)
     for tag, mae, mse, r2 in summary:
         print(f"  {tag:<40s}  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")

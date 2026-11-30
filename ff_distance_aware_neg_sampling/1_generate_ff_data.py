@@ -33,7 +33,7 @@ import argparse, io, os, zipfile, urllib.request
 import numpy as np
 from sklearn.preprocessing import StandardScaler
 
-# ─── Seed & Hyperparameter ──────────────────────────────────────────────────
+# ─── Seed & Hyperparameters ─────────────────────────────────────────────────
 
 SEED   = 42
 np.random.seed(SEED)
@@ -52,10 +52,10 @@ def adaptive_delta_factor(y_tr: np.ndarray) -> float:
     return float(np.clip(1.0 / (1.0 + cv), CV_FACTOR_MIN, CV_FACTOR_MAX))
 
 
-# ─── Synthetischer Fallback ──────────────────────────────────────────────────
+# ─── Synthetic fallback ──────────────────────────────────────────────────────
 
 def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
-    """Lineare Regression mit Gauss-Rauschen als synthetischer Fallback."""
+    """Linear regression with Gaussian noise as a synthetic fallback."""
     rng = np.random.default_rng(SEED)
     X = rng.standard_normal((n, p))
     W = rng.standard_normal((p, q))
@@ -63,7 +63,7 @@ def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
     return X, Y.ravel() if q == 1 else Y
 
 
-# ─── Datensatz-Loader (identisch zu fo_basic/forward_once_regression_multiple.py) ──
+# ─── Dataset loaders (identical to fo_basic/forward_once_regression_multiple.py) ──
 
 def _fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -72,19 +72,19 @@ def _fetch(url: str) -> bytes:
 
 
 def load_diabetes():
-    """10 Features | Ziel: Krankheitsverlauf (skaliert)"""
+    """10 features | Target: disease progression (scaled)"""
     try:
         from sklearn.datasets import load_diabetes as _ld
         d = _ld()
-        print("  Diabetes: geladen via sklearn.datasets")
+        print("  Diabetes: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  Diabetes: Fallback synthetisch ({e})")
+        print(f"  Diabetes: synthetic fallback ({e})")
         return _synth(442, 10)
 
 
 def load_energy_efficiency():
-    """8 Features | Ziele: Heating Load (Y1), Cooling Load (Y2)"""
+    """8 features | Targets: Heating Load (Y1), Cooling Load (Y2)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/00242/ENB2012_data.xlsx")
     try:
@@ -92,15 +92,15 @@ def load_energy_efficiency():
         df = pd.read_excel(io.BytesIO(_fetch(url)), engine="openpyxl")
         X  = df.iloc[:, :8].values.astype(np.float64)
         Y  = df.iloc[:, 8:10].values.astype(np.float64)
-        print("  Energy Efficiency: geladen via UCI")
+        print("  Energy Efficiency: loaded via UCI")
         return X, Y
     except Exception as e:
-        print(f"  Energy Efficiency: Fallback synthetisch ({e})")
+        print(f"  Energy Efficiency: synthetic fallback ({e})")
         return _synth(768, 8, q=2)
 
 
 def load_superconductivity():
-    """81 Features | Ziel: Kritische Temperatur"""
+    """81 features | Target: critical temperature"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/00464/superconduct.zip")
     try:
@@ -110,27 +110,27 @@ def load_superconductivity():
             df = pd.read_csv(f)
         X = df.iloc[:, :-1].values.astype(np.float64)
         y = df.iloc[:, -1].values.astype(np.float64)
-        print("  Superconductivity: geladen via UCI")
+        print("  Superconductivity: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Superconductivity: Fallback synthetisch ({e})")
-        return _synth(5000, 81)   # reduzierte Groesse fuer Geschwindigkeit
+        print(f"  Superconductivity: synthetic fallback ({e})")
+        return _synth(5000, 81)   # reduced size for speed
 
 
 def load_california_housing():
-    """8 Features | Ziel: Medianhaeuserpreise (MedHouseVal, in $100,000s)"""
+    """8 features | Target: median house value (MedHouseVal, in $100,000s)"""
     try:
         from sklearn.datasets import fetch_california_housing
         d = fetch_california_housing()
-        print("  California Housing: geladen via sklearn.datasets")
+        print("  California Housing: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  California Housing: Fallback synthetisch ({e})")
+        print(f"  California Housing: synthetic fallback ({e})")
         return _synth(20640, 8)
 
 
 def load_concrete():
-    """8 Features | Ziel: Druckfestigkeit (MPa)"""
+    """8 features | Target: compressive strength (MPa)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/concrete/compressive/Concrete_Data.xls")
     try:
@@ -138,15 +138,15 @@ def load_concrete():
         df = pd.read_excel(io.BytesIO(_fetch(url)), engine="xlrd")
         X  = df.iloc[:, :8].values.astype(np.float64)
         y  = df.iloc[:, 8].values.astype(np.float64)
-        print("  Concrete: geladen via UCI")
+        print("  Concrete: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Concrete: Fallback synthetisch ({e})")
+        print(f"  Concrete: synthetic fallback ({e})")
         return _synth(1030, 8)
 
 
 def load_airfoil():
-    """5 Features | Ziel: Schalldruckpegel (dB)"""
+    """5 features | Target: sound pressure level (dB)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/00291/airfoil_self_noise.dat")
     try:
@@ -154,15 +154,15 @@ def load_airfoil():
         df = pd.read_csv(io.BytesIO(_fetch(url)), sep="\t", header=None)
         X  = df.iloc[:, :5].values.astype(np.float64)
         y  = df.iloc[:, 5].values.astype(np.float64)
-        print("  Airfoil: geladen via UCI")
+        print("  Airfoil: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Airfoil: Fallback synthetisch ({e})")
+        print(f"  Airfoil: synthetic fallback ({e})")
         return _synth(1503, 5)
 
 
 def load_wine_quality():
-    """11 Features | Ziel: Weinqualitaet (0-10)"""
+    """11 features | Target: wine quality (0-10)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/wine-quality/winequality-red.csv")
     try:
@@ -170,15 +170,15 @@ def load_wine_quality():
         df = pd.read_csv(io.BytesIO(_fetch(url)), sep=";")
         X  = df.iloc[:, :11].values.astype(np.float64)
         y  = df.iloc[:, 11].values.astype(np.float64)
-        print("  Wine Quality: geladen via UCI")
+        print("  Wine Quality: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Wine Quality: Fallback synthetisch ({e})")
+        print(f"  Wine Quality: synthetic fallback ({e})")
         return _synth(1599, 11)
 
 
 def load_bike_sharing():
-    """12 Features | Ziel: Anzahl Fahrradverleihungen (cnt)"""
+    """12 features | Target: number of bike rentals (cnt)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/00275/Bike-Sharing-Dataset.zip")
     try:
@@ -190,15 +190,15 @@ def load_bike_sharing():
                  "workingday", "weathersit", "temp", "atemp", "hum", "windspeed"]
         X = df[feats].values.astype(np.float64)
         y = df["cnt"].values.astype(np.float64)
-        print("  Bike Sharing: geladen via UCI")
+        print("  Bike Sharing: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Bike Sharing: Fallback synthetisch ({e})")
+        print(f"  Bike Sharing: synthetic fallback ({e})")
         return _synth(17379, 12)
 
 
 def load_auto_mpg():
-    """7 Features | Ziel: Kraftstoffverbrauch (mpg)"""
+    """7 features | Target: fuel consumption (mpg)"""
     url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
            "/auto-mpg/auto-mpg.data")
     try:
@@ -212,10 +212,10 @@ def load_auto_mpg():
                      "acceleration", "model_year", "origin"]
         X = df[feat_cols].values.astype(np.float64)
         y = df["mpg"].values.astype(np.float64)
-        print("  Auto MPG: geladen via UCI")
+        print("  Auto MPG: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Auto MPG: Fallback synthetisch ({e})")
+        print(f"  Auto MPG: synthetic fallback ({e})")
         return _synth(392, 7)
 
 
@@ -267,14 +267,14 @@ def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
     return fname
 
 
-# ─── Hauptprogramm ───────────────────────────────────────────────────────────
+# ─── Main program ────────────────────────────────────────────────────────────
 
 def main(args):
     os.makedirs(DATA_DIR, exist_ok=True)
     dataset_filter = {n.strip() for n in args.datasets.split(",")} if args.datasets else None
 
-    # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
-    # Bei mehrdimensionalen Ausgaben: ein separates .npz pro Ausgabe
+    # (dataset name, loader function, [output labels])
+    # For multi-output datasets: one separate .npz per output
     DATASETS = [
         ("California_Housing", load_california_housing, ["MedHouseVal"]),
         ("Diabetes",          load_diabetes,          ["Progress"]),
@@ -291,17 +291,17 @@ def main(args):
                   else "auto (1 / (1 + CV), per dataset/output)")
     print("=" * 62)
     print("  Distance-Aware Negative Sampling -- Dataset Generation")
-    print(f"  Delta       : {delta_desc}  (standardisiert)")
-    print(f"  Test-Anteil : {SPLIT*100:.0f} %")
-    print(f"  Ausgabe     : {DATA_DIR}/")
+    print(f"  Delta       : {delta_desc}  (standardized)")
+    print(f"  Test share  : {SPLIT*100:.0f} %")
+    print(f"  Output      : {DATA_DIR}/")
     print("=" * 62)
 
     for dname, loader, onames in DATASETS:
         if dataset_filter and dname not in dataset_filter:
             continue
-        print(f"\n{'='*62}\n  Datensatz: {dname}  (Ausgaben: {onames})\n{'='*62}")
+        print(f"\n{'='*62}\n  Dataset: {dname}  (outputs: {onames})\n{'='*62}")
         X, Y = loader()
-        # Mehrdimensionale Ausgabe: ein .npz pro Ausgabe
+        # Multi-output: one .npz per output
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
             for oi, oname in enumerate(onames):
                 generate_ff_dataset(X, Y[:, oi], dname, oname, delta_factor=args.delta_factor)
@@ -309,8 +309,8 @@ def main(args):
             generate_ff_dataset(X, Y, dname, onames[0], delta_factor=args.delta_factor)
 
     print(f"\n{'='*62}")
-    print("  Alle Datensaetze generiert.")
-    print(f"  Ausgabe in: {DATA_DIR}/")
+    print("  All datasets generated.")
+    print(f"  Output in: {DATA_DIR}/")
     print("=" * 62)
 
 

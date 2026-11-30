@@ -178,9 +178,9 @@ def save_outputs(res: dict, dname: str, oname: str) -> None:
     ax1.plot(eps, hist["val"], color="#8338ec", lw=1.6, ls="--", label="Validation")
     ax1.plot(eps, hist["test"], color="#ff6b6b", lw=1.6, ls=":", label="Test")
     ax1.axvline(res["best_epoch"], color="gray", lw=1.0, alpha=0.7)
-    ax1.set_xlabel("Epoche")
-    ax1.set_ylabel("MSE (standardisierte Zielwerte)")
-    ax1.set_title(f"Architektur: {res['arch']}  |  best epoch {res['best_epoch']}", fontsize=10)
+    ax1.set_xlabel("Epoch")
+    ax1.set_ylabel("MSE (standardized targets)")
+    ax1.set_title(f"Architecture: {res['arch']}  |  best epoch {res['best_epoch']}", fontsize=10)
     ax1.legend(fontsize=9)
     ax1.grid(True, alpha=0.3)
 
@@ -188,16 +188,16 @@ def save_outputs(res: dict, dname: str, oname: str) -> None:
     ax2.plot(depth, profile, "o-", color="#06d6a0", lw=1.8)
     ax2.axvline(res["active_depth"], color="gray", lw=1.0, alpha=0.7)
     ax2.set_xticks(depth)
-    ax2.set_xlabel("Kaskade abgeschnitten nach Layer")
-    ax2.set_ylabel("Test-MSE")
-    ax2.set_title(f"Tragen tiefe Layer noch bei?  (aktive Tiefe: {res['active_depth']})",
+    ax2.set_xlabel("Cascade truncated after layer")
+    ax2.set_ylabel("Test MSE")
+    ax2.set_title(f"Do the deep layers still contribute?  (active depth: {res['active_depth']})",
                   fontsize=10)
     ax2.grid(True, alpha=0.3)
 
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, f"{tag}_mse.png"), dpi=150)
     plt.close(fig)
-    print(f"  -> gespeichert: {MODELS_DIR}/{tag}_{MODE}.pkl  und  {OUT_DIR}/{tag}_mse.png")
+    print(f"  -> saved: {MODELS_DIR}/{tag}_{MODE}.pkl  and  {OUT_DIR}/{tag}_mse.png")
 
 
 def main(cfg) -> None:
@@ -213,13 +213,13 @@ def main(cfg) -> None:
     for dname, loader, onames in DATASETS:
         if wanted and dname not in wanted:
             continue
-        print(f"\n{'=' * 66}\n  Datensatz: {dname}\n{'=' * 66}")
+        print(f"\n{'=' * 66}\n  Dataset: {dname}\n{'=' * 66}")
         X, Y = loader()
         for y, oname in iter_outputs(Y, onames):
             res = train_one(X, y, dname, oname, cfg)
             save_outputs(res, dname, oname)
 
-    print(f"\n{'=' * 66}\n  Fertig. Modelle in {MODELS_DIR}/, Plots in {OUT_DIR}/\n{'=' * 66}")
+    print(f"\n{'=' * 66}\n  Done. Models in {MODELS_DIR}/, plots in {OUT_DIR}/\n{'=' * 66}")
 
 
 def parse_args():

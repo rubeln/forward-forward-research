@@ -12,6 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.transforms import Affine2D, Bbox
 
 BASE_DIR = Path(__file__).resolve().parent
 COMP_DIR = BASE_DIR / "comparisons"
@@ -89,7 +90,6 @@ def draw_table(table, title, out_path):
 
     fig, ax = plt.subplots(figsize=(max(8, 1.9 * len(col_labels) + 3), 1.5 + 0.4 * len(table)))
     ax.axis("off")
-    ax.set_title(title, fontsize=13, fontweight="bold", pad=12)
 
     tbl = ax.table(
         cellText=cell_text,
@@ -112,7 +112,17 @@ def draw_table(table, title, out_path):
         elif r % 2 == 0:
             cell.set_facecolor("#ecf0f1")
 
-    fig.savefig(out_path, dpi=200, bbox_inches="tight")
+    # Anchor the title to the table's top edge and crop to table + title only
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    cells = Bbox.union([c.get_window_extent(renderer) for c in tbl.get_celld().values()])
+    center_x = ax.transAxes.inverted().transform((cells.x0 + cells.width / 2, cells.y1))
+    heading = ax.annotate(title, xy=center_x, xycoords="axes fraction",
+                          xytext=(0, 8), textcoords="offset points", ha="center", va="bottom",
+                          fontsize=13, fontweight="bold")
+    fig.canvas.draw()
+    crop = Bbox.union([cells, heading.get_window_extent(renderer)]).padded(8)
+    fig.savefig(out_path, dpi=200, bbox_inches=crop.transformed(Affine2D().scale(1 / fig.dpi)))
     plt.close(fig)
 
 

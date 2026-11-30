@@ -211,9 +211,9 @@ def save_outputs(res: dict, tag: str) -> None:
         line, = ax1.plot(layer.grid, goodness[i], lw=1.5, alpha=0.9)
         ax1.axvline(y_val[i], color=line.get_color(), ls=":", lw=1.2)
         ax1.plot(pred[i], 0.0, marker="^", ms=9, color=line.get_color(), clip_on=False)
-    ax1.set_xlabel("Kandidatenwert (standardisiert)")
+    ax1.set_xlabel("Candidate value (standardized)")
     ax1.set_ylabel("Goodness  mean(h^2)")
-    ax1.set_title("Layer 1: Goodness ueber Kandidaten\n(gepunktet: wahrer Wert, Dreieck: Vorhersage)",
+    ax1.set_title("Layer 1: goodness over candidates\n(dotted: true value, triangle: prediction)",
                   fontsize=10)
     ax1.grid(True, alpha=0.3)
 
@@ -221,15 +221,15 @@ def save_outputs(res: dict, tag: str) -> None:
     ax2.plot(depth, res["profile"], "o-", color="#06d6a0", lw=1.8)
     ax2.axvline(res["active_depth"], color="gray", lw=1.0, alpha=0.7)
     ax2.set_xticks(depth)
-    ax2.set_xlabel("Kaskade abgeschnitten nach Layer")
-    ax2.set_ylabel("Test-MSE (standardisiert)")
-    ax2.set_title(f"Residual-Kaskade  (aktive Tiefe: {res['active_depth']})", fontsize=10)
+    ax2.set_xlabel("Cascade truncated after layer")
+    ax2.set_ylabel("Test MSE (standardized)")
+    ax2.set_title(f"Residual cascade  (active depth: {res['active_depth']})", fontsize=10)
     ax2.grid(True, alpha=0.3)
 
     plt.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, f"{tag}_training.png"), dpi=150)
     plt.close(fig)
-    print(f"  -> gespeichert: {MODELS_DIR}/{tag}_{MODE}.pkl  und  {OUT_DIR}/{tag}_training.png")
+    print(f"  -> saved: {MODELS_DIR}/{tag}_{MODE}.pkl  and  {OUT_DIR}/{tag}_training.png")
 
 
 def main(cfg) -> None:
@@ -255,7 +255,7 @@ def main(cfg) -> None:
             res = train_one(data, tag, cfg)
         save_outputs(res, tag)
 
-    print(f"\n{'=' * 66}\n  Fertig. Modelle in {MODELS_DIR}/\n{'=' * 66}")
+    print(f"\n{'=' * 66}\n  Done. Models in {MODELS_DIR}/\n{'=' * 66}")
 
 
 def parse_args():
