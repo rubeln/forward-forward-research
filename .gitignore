@@ -16,3 +16,4 @@ data/
 data_cache/
 models/
 trained_models/
+plots/

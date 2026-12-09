@@ -16,4 +16,4 @@ Workflow: `python3 generate_data.py`, `python3 train.py`, `python3 predict.py` (
 
 ## Thesis figures
 
-`plotting/fig_rgl_softmax_twohot.py`, `plotting/fig_rgl_gradient_signal.py` and `plotting/fig_rgl_validation_checkpoint.py` (shared helpers in `plotting/common.py`) write the PDFs to `../plots/`; run each from `plotting/` with `../../.venv/bin/python <script>.py` (needs the `data/*.npz` from `generate_data.py`). They only log/plot; the model and training code are untouched.
+`plotting/fig_rgl_softmax_twohot.py`, `plotting/fig_rgl_gradient_signal.py`, `plotting/fig_rgl_validation_checkpoint.py` and `plotting/fig_rgl_spectrum.py` (shared helpers in `plotting/common.py`) write the PDFs to `../plots/`; run each from `plotting/` with `../../.venv/bin/python <script>.py` (needs the `data/*.npz` from `generate_data.py`). They only log/plot; the model and training code are untouched.
