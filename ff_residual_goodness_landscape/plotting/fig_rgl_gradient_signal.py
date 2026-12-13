@@ -20,44 +20,36 @@ from generate_data import SEED
 LEVEL = 0
 
 
-def mean_loss(W, b, ctx, phi, t, chi):
+def mean_loss(W, ctx, phi, t, chi):
     """Independent re-implementation of the batch-mean cross-entropy (no code from model.py)."""
     m, K = len(ctx), len(phi)
     u = np.concatenate((np.repeat(ctx[:, None, :], K, axis=1), np.repeat(phi[None], m, axis=0)), axis=2)
-    h = np.maximum(0.0, u @ W + b)
+    h = np.maximum(0.0, u @ W)
     logits = chi * (h * h).mean(axis=2)
     logits = logits - logits.max(axis=1, keepdims=True)
     log_p = logits - np.log(np.exp(logits).sum(axis=1, keepdims=True))
     return float(-(t * log_p).sum() / m), u, h, np.exp(log_p)
 
 
-def closed_form_grad(W, b, u, h, p, t, chi):
+def closed_form_grad(W, u, h, p, t, chi):
     """dL/dW = 1/m sum_{i,k} chi (p_ik - t_ik) * u_ik (2 h_ik / width)^T  (Eq. rgl-grad-w)."""
     m, width = len(u), W.shape[1]
     dG = chi * (p - t) / m                                           # dL/dG_ik
     coef = dG[:, :, None] * (2.0 / width) * h                        # dL/dz_ik
-    return np.einsum("ikf,ikw->fw", u, coef), coef.sum(axis=(0, 1))
+    return np.einsum("ikf,ikw->fw", u, coef)
 
 
-def finite_diff(W, b, args, eps=1e-6):
-    gW, gb = np.zeros_like(W), np.zeros_like(b)
+def finite_diff(W, args, eps=1e-6):
+    gW = np.zeros_like(W)
     for idx in np.ndindex(*W.shape):
         old = W[idx]
         W[idx] = old + eps
-        lp = mean_loss(W, b, *args)[0]
+        lp = mean_loss(W, *args)[0]
         W[idx] = old - eps
-        lm = mean_loss(W, b, *args)[0]
+        lm = mean_loss(W, *args)[0]
         W[idx] = old
         gW[idx] = (lp - lm) / (2 * eps)
-    for j in range(len(b)):
-        old = b[j]
-        b[j] = old + eps
-        lp = mean_loss(W, b, *args)[0]
-        b[j] = old - eps
-        lm = mean_loss(W, b, *args)[0]
-        b[j] = old
-        gb[j] = (lp - lm) / (2 * eps)
-    return gW, gb
+    return gW
 
 
 def check_detached(data):
@@ -65,19 +57,18 @@ def check_detached(data):
     model, _, state = train_cascade(data, cfg, n_layers=2, snapshot_epochs=())
     # layer 2 was trained inside train_cascade; retrain it once more and compare layer 1 before/after
     l0 = model.layers[0]
-    before = (l0.W.copy(), l0.b.copy(), l0.opt_W.t, l0.opt_W.m.copy(), l0.opt_W.v.copy())
+    before = (l0.W.copy(), l0.opt.t, l0.opt.m.copy(), l0.opt.v.copy())
     st = state[1]
     train_layer_logged(model, 1, st["ctx"], st["residual"], cfg["lr"], 2, cfg["batch"],
                        np.random.default_rng(1))
-    same = (np.array_equal(before[0], l0.W) and np.array_equal(before[1], l0.b)
-            and before[2] == l0.opt_W.t and np.array_equal(before[3], l0.opt_W.m)
-            and np.array_equal(before[4], l0.opt_W.v))
+    same = (np.array_equal(before[0], l0.W) and before[1] == l0.opt.t
+            and np.array_equal(before[2], l0.opt.m) and np.array_equal(before[3], l0.opt.v))
     layer1 = model.layers[1]
-    loss, gW, gb, _ = model._local_step(layer1, st["ctx"][:8], layer1.two_hot(st["residual"][:8]))
+    loss, gW = model._local_step(layer1, st["ctx"][:8], layer1.nearest(st["residual"][:8]))
     print("[detach] _local_step of layer 2 returns gradients only for layer-2 parameters: "
           f"grad_W{gW.shape} == layer-2 W{layer1.W.shape}: {gW.shape == layer1.W.shape}; "
           f"layer-1 W is {l0.W.shape}")
-    print(f"[detach] layer-1 W, b and Adam state unchanged after training layer 2: {same}  "
+    print(f"[detach] layer-1 W and Adam state unchanged after training layer 2: {same}  "
           f"(max |dW|={np.abs(before[0] - l0.W).max():.1e}); context is a plain ndarray (no graph)")
 
 
@@ -91,23 +82,25 @@ def main():
     X, y = data["X_train"], data["y_train_pos"]
     idx = np.random.default_rng(0).permutation(len(X))[:CFG["batch"]]
     ctx, tgt, chi = X[idx], y[idx], CFG["sharpness"]
-    t = layer.two_hot(tgt)
+    k = layer.nearest(tgt)
+    t = np.zeros((len(tgt), len(layer.grid)))
+    t[np.arange(len(tgt)), k] = 1.0
     phi = layer.grid_phi
-    W, b = layer.W.copy(), layer.b.copy()
-    loss, u, h, p = mean_loss(W, b, ctx, phi, t, chi)
+    W = layer.W.copy()
+    loss, u, h, p = mean_loss(W, ctx, phi, t, chi)
     dG = chi * (p - t)
 
     print(f"dataset={TAG} layer={LEVEL + 1}, weights after epoch 1, mini-batch of {len(idx)} training samples")
     print(f"[sum check] max_i |sum_m dL/dG_im| over the batch = {np.abs(dG.sum(axis=1)).max():.3e}")
 
-    gW_cf, gb_cf = closed_form_grad(W, b, u, h, p, t, chi)
-    _, gW_code, gb_code, _ = model._local_step(layer, ctx, t)
-    gW_fd, gb_fd = finite_diff(W, b, (ctx, phi, t, chi))
-    d = lambda a, b_, c, d_: max(np.abs(a - b_).max(), np.abs(c - d_).max())
-    print(f"[grad check] max |closed form - code|        = {d(gW_cf, gW_code, gb_cf, gb_code):.3e}")
-    print(f"[grad check] max |code - finite differences|  = {d(gW_code, gW_fd, gb_code, gb_fd):.3e}  "
+    gW_cf = closed_form_grad(W, u, h, p, t, chi)
+    _, gW_code = model._local_step(layer, ctx, k)
+    gW_fd = finite_diff(W, (ctx, phi, t, chi))
+    d = lambda a, b: np.abs(a - b).max()  # noqa: E731
+    print(f"[grad check] max |closed form - code|        = {d(gW_cf, gW_code):.3e}")
+    print(f"[grad check] max |code - finite differences|  = {d(gW_code, gW_fd):.3e}  "
           f"(central, eps=1e-6; max |grad| = {np.abs(gW_code).max():.3e})")
-    print(f"[grad check] max |closed form - finite diff.| = {d(gW_cf, gW_fd, gb_cf, gb_fd):.3e}")
+    print(f"[grad check] max |closed form - finite diff.| = {d(gW_cf, gW_fd):.3e}")
     check_detached(data)
 
     g = layer.grid
@@ -115,7 +108,7 @@ def main():
     i = int(np.argmin(np.where((tgt > g[0]) & (tgt < g[-1]), np.abs(frac - 0.5), np.inf)))
     print(f"plotted sample: train index {idx[i]}, target r={tgt[i]:+.4f}, sum_m dL/dG = {dG[i].sum():.2e}")
     print(f"config: M={CFG['n_grid']} chi={chi} E={CFG['epochs']} (state after epoch 1) lr={CFG['lr']} "
-          f"batch={CFG['batch']} wd={CFG['weight_decay']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
+          f"batch={CFG['batch']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
 
     width = 0.8 * (g[1] - g[0])
     fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 5.2), sharex=True)
@@ -128,7 +121,7 @@ def main():
     axes[2].axhline(0, color="k", lw=0.6)
     axes[2].set_ylabel(r"$\partial L/\partial G^{(l)}_m$")
     axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
-    titles = (r"(a) softmax distribution $p^{(l)}_m$", r"(b) two-hot target $\varpi^{(l)}_m$",
+    titles = (r"(a) softmax distribution $p^{(l)}_m$", r"(b) one-hot target $\varpi^{(l)}_m$",
               r"(c) gradient $\partial L/\partial G^{(l)}_m=\chi\,(p^{(l)}_m-\varpi^{(l)}_m)$")
     for ax, lab in zip(axes, titles):
         ax.axvline(tgt[i], color="k", ls="--", lw=1.0, label=r"target $r$" if lab == titles[0] else None)

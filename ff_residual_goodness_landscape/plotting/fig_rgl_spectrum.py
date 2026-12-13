@@ -48,7 +48,7 @@ def main():
               f"dims for 90%={k90}  99%={k99}  largest eigenvalue share={lam[0]:.3f}  "
               f"null directions={len(lam) - len(live)}")
     print(f"dataset={TAG}, config: hidden={CFG['hidden']} epochs/layer={CFG['epochs']} "
-          f"batch={CFG['batch']} lr={CFG['lr']} wd={CFG['weight_decay']} bumps={CFG['n_bumps']}")
+          f"batch={CFG['batch']} lr={CFG['lr']} bumps={CFG['n_bumps']}")
 
     colors = [BLUE, ORANGE, GREEN]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 2.8))

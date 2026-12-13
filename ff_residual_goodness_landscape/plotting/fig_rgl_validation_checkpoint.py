@@ -1,11 +1,8 @@
 """Figure 6: validation checkpointing curve of the cascade layers.
 
-Left axis: validation MSE V^(l) of the raw readout against the layer's residual target (every E_val
-epochs and after the last epoch). Right axis: training cross-entropy. The epoch with the lowest V^(l)
+Left axis: validation MSE V^(l) of the readout against the layer's residual target (after every
+epoch). Right axis: training cross-entropy. The epoch with the lowest V^(l)
 is the one the code retains; the last epoch is marked to show the overfitting that this avoids.
-
-The default config (lr 3e-3, weight decay 1) only overfits layer 1 by ~1 %, so this figure uses
-a larger learning rate and no weight decay with more epochs (see OVERFIT below).
 
 Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landscape/plotting/fig_rgl_validation_checkpoint.py
 """
@@ -16,14 +13,11 @@ import matplotlib.pyplot as plt
 from common import (BLUE, CFG, FIG_W, SKY, VERMILION, TAG, load_data, save, setup_style,
                     train_cascade)
 
-OVERFIT = dict(lr=1e-2, weight_decay=0.0, epochs=200)
-CFG6 = {**CFG, **OVERFIT}
-
 
 def main():
     setup_style()
     data = load_data()
-    model, logs, _ = train_cascade(data, CFG6, n_layers=3, snapshot_epochs=())
+    model, logs, _ = train_cascade(data, CFG, n_layers=3, snapshot_epochs=())
 
     fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 6.4), sharex=True)
     for level, (ax, log) in enumerate(zip(axes, logs)):
@@ -57,10 +51,9 @@ def main():
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     path = save(fig, "fig_rgl_validation_checkpoint.pdf")
 
-    print(f"dataset={TAG}  config: M={CFG6['n_grid']} chi={CFG6['sharpness']} E={CFG6['epochs']} "
-          f"lr={CFG6['lr']} (cosine, floor 0.1) batch={CFG6['batch']} weight_decay={CFG6['weight_decay']} "
-          f"hidden={CFG6['hidden']} bumps={CFG6['n_bumps']} E_val={CFG6['eval_every']} "
-          f"(default config differs in lr=3e-3, wd=1, E=100)")
+    print(f"dataset={TAG}  config: M={CFG['n_grid']} chi={CFG['sharpness']} E={CFG['epochs']} "
+          f"lr={CFG['lr']} (constant) batch={CFG['batch']} "
+          f"hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
     for level, log in enumerate(logs):
         v = np.array(log.val_mse)
         print(f"  layer {level + 1}: retained epoch {log.best_epoch}  V={v.min():.4f}  "
