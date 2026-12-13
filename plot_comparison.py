@@ -53,7 +53,8 @@ PROJECT_LABELS = {
     "fo_local_residual_cascade_forward": "FO-ResC+",
     "ff_distance_aware_neg_sampling_forward": "FF-Base",
     "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
-    "ff_residual_goodness_landscape_forward": "FF-ResDA+",
+    "ff_residual_goodness_landscape_forward": "FF-RGL",
+    "ff_residual_goodness_landscape_opt_forward": "FF-RGL+",
 }
 
 

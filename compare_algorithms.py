@@ -38,7 +38,7 @@ KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superc
 PROJECT_ORDER = ("fo_basic_adam", "fo_progressive_residual_regression_adam", "adam_local_residual_cascade_adam",
                  "fo_basic_forward", "fo_progressive_residual_regression_forward", "fo_local_residual_cascade_forward",
                  "ff_distance_aware_neg_sampling_forward", "ff_res_distance_aware_neg_sampling_forward",
-                 "ff_residual_goodness_landscape_forward")
+                 "ff_residual_goodness_landscape_forward", "ff_residual_goodness_landscape_opt_forward")
 
 # output file -> [(column in performance_summary.csv, fallback column)]
 PERF_TABLES = {

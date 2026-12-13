@@ -53,7 +53,7 @@ EVAL_EVERY = 5           # epochs between validation checkpoints
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
-PROJECT = "ff_residual_goodness_landscape"
+PROJECT = "ff_residual_goodness_landscape_opt"
 MODE = "forward_forward"
 
 
