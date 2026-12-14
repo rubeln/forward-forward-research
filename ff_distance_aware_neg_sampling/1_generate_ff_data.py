@@ -71,6 +71,13 @@ def _fetch(url: str) -> bytes:
         return r.read()
 
 
+# Local datasets, resolved relative to this project folder (not the working directory)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "ff_playground", "src",
+                                     "datasets_csv", "machine_tool_wear.csv")
+UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
+
+
 def load_diabetes():
     """10 features | Target: disease progression (scaled)"""
     try:
@@ -219,6 +226,47 @@ def load_auto_mpg():
         return _synth(392, 7)
 
 
+def load_appliances_energy():
+    """27 features | target: appliance energy use (Wh)"""
+    url = ("https://archive.ics.uci.edu/static/public/374"
+           "/appliances+energy+prediction.zip")
+    try:
+        import pandas as pd
+        zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
+        with zf.open("energydata_complete.csv") as f:
+            df = pd.read_csv(f)
+        y = df["Appliances"].values.astype(np.float64)
+        X = df.drop(columns=["date", "Appliances"]).values.astype(np.float64)
+        print("  Appliances Energy: loaded via UCI")
+        return X, y
+    except Exception as e:
+        print(f"  Appliances Energy: synthetic fallback ({e})")
+        return _synth(19735, 27)
+
+
+def load_machine_tool_wear():
+    """151 features | target: tool flank wear Vb (mm)
+    Two columns (CV3.X_SK, CV3.X_KURT) are missing in 571 of 2054 rows and are dropped."""
+    import pandas as pd
+    df = pd.read_csv(MACHINE_TOOL_WEAR_CSV)
+    y = df["Vb"].values.astype(np.float64)
+    X = df.drop(columns=["Vb"]).dropna(axis=1).values.astype(np.float64)
+    print("  Machine Tool Wear: loaded from local CSV")
+    return X, y
+
+
+def load_uji_indoor_loc():
+    """520 features | targets: LONGITUDE, LATITUDE (UTM metres) -> 2 separate networks
+    WAP RSSI features: 100 = access point not detected, replaced by -105 (below the weakest -104 dBm)."""
+    import pandas as pd
+    df = pd.read_csv(UJI_INDOOR_LOC_CSV)
+    X = df[[f"WAP{i:03d}" for i in range(1, 521)]].values.astype(np.float64)
+    X[X == 100] = -105.0
+    Y = df[["LONGITUDE", "LATITUDE"]].values.astype(np.float64)
+    print("  UJIIndoorLoc: loaded from local CSV")
+    return X, Y
+
+
 # ─── Positive/Negative Split Generation ──────────────────────────────────────
 
 def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
@@ -285,6 +333,9 @@ def main(args):
         ("Wine_Quality",      load_wine_quality,      ["Quality"]),
         ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
         ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+        ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
+        ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
+        ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
     ]
 
     delta_desc = (f"{args.delta_factor} * std(y_train)" if args.delta_factor is not None

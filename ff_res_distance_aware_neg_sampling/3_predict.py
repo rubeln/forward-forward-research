@@ -60,6 +60,9 @@ DATASETS = [
     ("Wine_Quality",      _gen.load_wine_quality,      ["Quality"]),
     ("Bike_Sharing",      _gen.load_bike_sharing,      ["Count"]),
     ("Auto_MPG",          _gen.load_auto_mpg,          ["MPG"]),
+    ("Appliances_Energy", _gen.load_appliances_energy, ["Appliances"]),
+    ("Machine_Tool_Wear", _gen.load_machine_tool_wear, ["Vb"]),
+    ("UJIIndoorLoc",      _gen.load_uji_indoor_loc,    ["Longitude", "Latitude"]),
 ]
 
 

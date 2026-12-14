@@ -33,7 +33,7 @@ ADAM_RESULT_DIR = "results_comparison_adam"
 FORWARD_SUFFIXES = ("forward_forward", "forward_once")             # preferred first
 KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superconductivity",
                   "Concrete", "Airfoil", "Wine_Quality", "Bike_Sharing", "Auto_MPG",
-                  "Appliances_Energy")
+                  "Appliances_Energy", "Machine_Tool_Wear", "UJIIndoorLoc")
 # project columns in output order (<dir>_<variant>); unlisted projects go last
 PROJECT_ORDER = ("fo_basic_adam", "fo_progressive_residual_regression_adam", "adam_local_residual_cascade_adam",
                  "fo_basic_forward", "fo_progressive_residual_regression_forward", "fo_local_residual_cascade_forward",
