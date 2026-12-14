@@ -550,7 +550,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     pv = np.array([model.predict(x, y_grid) for x in X_te])
     final_mse = float(np.mean((pv - y_tes) ** 2))
     final_mae = float(np.mean(np.abs(pv - y_tes)))
-    print(f"  -> Final (standardisiert) Test MSE={final_mse:.4f}  MAE={final_mae:.4f}")
+    print(f"  -> Final (standardized) Test MSE={final_mse:.4f}  MAE={final_mae:.4f}")
 
     # ── Plot ───────────────────────────────────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -565,8 +565,8 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     ax.plot(eps, te_hist, color="#3a86ff", lw=1.8, ls="--", label="Test MSE (full)")
     ax.axvline(best_epoch, color="#2ca02c", ls=":", lw=1.5, label=f"Best epoch ({best_epoch})")
     ax.set_xlabel("Episode", fontsize=11)
-    ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
-    ax.set_title(f"MSE ueber {MAX_EP} Episoden  |  Architektur: {arch}", fontsize=10)
+    ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
+    ax.set_title(f"MSE over{MAX_EP} Episoden  |  Architektur: {arch}", fontsize=10)
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
@@ -628,7 +628,7 @@ def main(args):
     print(f"  Architektur : input -> {' -> '.join(str(h) for h in HIDDEN)}  (+ Input Skip Connections)")
     if algorithm == "curriculum":
         print(f"  sigma_l     : {noise_scales}   |   theta_pos={theta_pos}  gamma={gamma}  alpha={alpha}")
-    print(f"  Episoden    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
+    print(f"  Episodes    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Ausgabe     : {OUT_DIR}/")
     print("=" * 62)
 

@@ -106,7 +106,7 @@ def main():
     g = layer.grid
     frac = ((np.clip(tgt, g[0], g[-1]) - g[0]) / (g[1] - g[0])) % 1.0
     i = int(np.argmin(np.where((tgt > g[0]) & (tgt < g[-1]), np.abs(frac - 0.5), np.inf)))
-    print(f"plotted sample: train index {idx[i]}, target r={tgt[i]:+.4f}, sum_m dL/dG = {dG[i].sum():.2e}")
+    print(f"plotted sample: train index {idx[i]}, target t={tgt[i]:+.4f}, sum_m dL/dG = {dG[i].sum():.2e}")
     print(f"config: M={CFG['n_grid']} chi={chi} E={CFG['epochs']} (state after epoch 1) lr={CFG['lr']} "
           f"batch={CFG['batch']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
 
@@ -124,7 +124,7 @@ def main():
     titles = (r"(a) softmax distribution $p^{(l)}_m$", r"(b) one-hot target $\varpi^{(l)}_m$",
               r"(c) gradient $\partial L/\partial G^{(l)}_m=\chi\,(p^{(l)}_m-\varpi^{(l)}_m)$")
     for ax, lab in zip(axes, titles):
-        ax.axvline(tgt[i], color="k", ls="--", lw=1.0, label=r"target $r$" if lab == titles[0] else None)
+        ax.axvline(tgt[i], color="k", ls="--", lw=1.0, label=r"target $t$" if lab == titles[0] else None)
         ax.set_title(lab, loc="left", fontsize=9, pad=2)
     axes[0].legend(loc="upper right", frameon=False)
     fig.tight_layout()

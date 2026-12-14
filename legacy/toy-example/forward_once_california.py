@@ -241,8 +241,8 @@ def save_results(mse_train, mse_test):
             color="#ff6b6b", linewidth=1.8, linestyle="--", label="Test MSE")
 
     ax.set_xlabel("Episode", fontsize=11)
-    ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
-    ax.set_title(f"MSE ueber {MAX_EPISODES} Episoden", fontsize=11)
+    ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
+    ax.set_title(f"MSE over{MAX_EPISODES} Episoden", fontsize=11)
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 

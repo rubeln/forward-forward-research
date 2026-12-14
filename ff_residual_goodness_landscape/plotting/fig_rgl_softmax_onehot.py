@@ -36,7 +36,7 @@ def main():
     varpi = np.zeros(len(g))
     varpi[layer.nearest(np.array([y]))[0]] = 1.0
 
-    stages = [("init", "after initialisation"), ("epoch1", "after epoch 1"),
+    stages = [("init", "after initialization"), ("epoch1", "after epoch 1"),
               ("final", f"after training ($E={CFG['epochs']}$)")]
     fig, axes = plt.subplots(4, 1, figsize=(FIG_W, 6.6), sharex=True, sharey=True)
     width = 0.8 * (g[1] - g[0])
@@ -64,7 +64,7 @@ def main():
         ax.set_title(f"({letter}) {label}", loc="left", fontsize=9, pad=2)
         if key == "init":
             ax.legend(loc="upper right", frameon=False)
-    axes[-1].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
+    axes[-1].set_xlabel(r"grid value $v^{(l)}_m$ (standardized residual)")
     ymax = max(varpi.max(), max(r[2] for r in out_rows)) * 1.1
     axes[0].set_ylim(0, ymax)
     fig.tight_layout()

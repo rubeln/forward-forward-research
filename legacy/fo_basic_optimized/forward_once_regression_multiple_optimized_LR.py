@@ -534,8 +534,8 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
         info_lines.append(f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
 
     ax.set_xlabel("Episode", fontsize=11)
-    ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
-    ax.set_title(f"MSE ueber {MAX_EP} Episoden  |  Architektur: {arch}",
+    ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
+    ax.set_title(f"MSE over{MAX_EP} Episoden  |  Architektur: {arch}",
                  fontsize=10)
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
@@ -602,7 +602,7 @@ def main(args):
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")
     print(f"  Architektur : input -> {' -> '.join(str(h) for h in HIDDEN)} -> 1")
-    print(f"  Episoden    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
+    print(f"  Episodes    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Modi        : {modes}")
     if "forward_once" in modes:
         print(f"  FO  lr_fo={LR_FO_DEF}  lr_out={LR_OUT_DEF}  (pro-Datensatz optimiert)")

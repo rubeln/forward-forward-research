@@ -354,7 +354,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     y_grid = np.linspace(y_min, y_max, GRID_K)
 
     print(f"\n  Architektur : {arch}  |  n_train={len(X_tr)}  n_test={len(X_te)}")
-    print(f"  Noise-Curriculum sigma_l pro Schicht: {noise_scales}")
+    print(f"  Noise-Curriculum sigma_l per layer: {noise_scales}")
 
     model  = DepthWiseCurriculumFFRegressor(in_sz, noise_scales=noise_scales)
     rng_ff = np.random.default_rng(SEED + 1)
@@ -392,7 +392,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     pv = np.array([model.predict(x, y_grid) for x in X_te])
     final_mse = float(np.mean((pv - y_tes) ** 2))
     final_mae = float(np.mean(np.abs(pv - y_tes)))
-    print(f"  -> Final (standardisiert) Test MSE={final_mse:.4f}  MAE={final_mae:.4f}")
+    print(f"  -> Final (standardized) Test MSE={final_mse:.4f}  MAE={final_mae:.4f}")
 
     # ── Plot ───────────────────────────────────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -406,8 +406,8 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     ax.plot(eps, te_hist, color="#3a86ff", lw=1.8, ls="--", label="Test MSE (full)")
     ax.axvline(best_epoch, color="#2ca02c", ls=":", lw=1.5, label=f"Best epoch ({best_epoch})")
     ax.set_xlabel("Episode", fontsize=11)
-    ax.set_ylabel("MSE  (standardisierte Zielwerte)", fontsize=11)
-    ax.set_title(f"MSE ueber {MAX_EP} Episoden  |  Architektur: {arch}", fontsize=10)
+    ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
+    ax.set_title(f"MSE over {MAX_EP} epochs  |  Architecture: {arch}", fontsize=10)
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
@@ -430,7 +430,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_forward.pkl")
     with open(model_path, "wb") as f:
         pickle.dump(model, f)
-    print(f"  -> Modell gespeichert: {model_path}")
+    print(f"  -> Model saved: {model_path}")
 
     return model
 
@@ -448,23 +448,24 @@ def main(args):
 
     # (Datensatzname, Loader-Funktion, [Ausgabe-Labels])
     # Bei mehrdimensionalen Ausgaben: ein separates Experiment pro Label
-    DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
-    # DATASETS = [
-    #     ("Diabetes",          load_diabetes,          ["Progress"]),
-    #     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-    #     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    #     ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-    #     ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-    #     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-    #     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-    #     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
-    # ]
+    # DATASETS = [("California_Housing", load_california_housing, ["MedHouseVal"])]
+    DATASETS = [
+        ("California_Housing", load_california_housing, ["MedHouseVal"])
+        ("Diabetes",          load_diabetes,          ["Progress"]),
+        ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
+        ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
+        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
+        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
+        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
+        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
+        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ]
 
     print("=" * 62)
     print("  Forward-Forward Regression – Depth-Wise Negative Curriculum")
     print(f"  Architektur : input -> {' -> '.join(str(h) for h in HIDDEN)}")
     print(f"  sigma_l     : {noise_scales}   |   theta={THETA}  gamma={GAMMA}")
-    print(f"  Episoden    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
+    print(f"  Episodes    : {MAX_EP}   |   Test-Anteil : {SPLIT*100:.0f} %")
     print(f"  Ausgabe     : {OUT_DIR}/")
     print("=" * 62)
 
