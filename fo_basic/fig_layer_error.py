@@ -1,0 +1,175 @@
+"""Error over layers for the Forward-Once and Adam regressors.
+
+Loads the best checkpoints ``trained_models/<dname>_<oname>_{forward_once,adam}.pkl`` (no training)
+and forwards the standardised train / test split (same 80/20 split and seed as training). Neither
+network has a prediction head on its hidden layers, so the error at depth l is measured with a
+linear probe: a ridge regression fitted on the training split from the (post-ReLU) activations of
+layer l to the standardised target, then evaluated on the train and the test split. The last point
+is the network's own output.
+
+x-axis: input (probe on the raw standardised features, identical for both methods), hidden layer
+1..L, network output. y-axis: MSE on the standardised targets (log scale). Solid = train,
+dashed = test. A drop from one layer to the next means the layer made the target more linearly
+decodable; a flat or rising curve means it did not.
+
+Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
+Output: ../plots/layer_error_fo_basic/<dname>_<oname>.pdf and summary.csv
+Datasets / outputs without both checkpoints in trained_models/ are skipped.
+"""
+
+import argparse
+import csv
+import os
+import pickle
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+# The checkpoints were pickled from a script run as __main__, so pickle resolves the classes from
+# this module's globals (predict.py and fig_spectrum.py rely on the same mechanism).
+from forward_once_regression_multiple import (
+    SEED, MODELS_DIR, ForwardOnceRegressor, AdamRegressor, relu)
+from predict import DATASETS, _split_and_scale
+
+OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic")
+RIDGE = 1e-3     # probe ridge strength, relative to n_train (features are standardised)
+# Okabe-Ito palette, as in fig_spectrum.py
+METHODS = (("forward_once", "Forward-Once", "#0072B2"), ("adam", "Adam", "#E69F00"))
+FIG_W = 6.3
+
+
+def setup_style() -> None:
+    plt.rcParams.update({
+        "font.family": "serif", "mathtext.fontset": "cm",
+        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
+        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
+        "xtick.labelsize": 8, "ytick.labelsize": 8,
+        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
+        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
+    })
+
+
+def forward_layers(model, X):
+    """(post-ReLU activation of every hidden layer, network output) for a batch X."""
+    ones = np.ones((len(X), 1))
+    if isinstance(model, ForwardOnceRegressor):
+        A = np.append(X, ones, axis=1)
+        A = A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-8)
+        hidden = []
+        for W in model.W:
+            H = relu(A @ W)
+            hidden.append(H)
+            B = np.append(H, ones, axis=1)
+            A = B / (np.linalg.norm(B, axis=1, keepdims=True) + 1e-8)
+        return hidden, A @ model.w_out + model.b_out
+    hidden, H = [], X
+    for l in range(model.nl - 1):
+        H = relu(H @ model.W[l] + model.b[l])
+        hidden.append(H)
+    return hidden, (H @ model.W[-1] + model.b[-1])[:, 0]
+
+
+def check_forward(model, X, out) -> None:
+    """The vectorised forward pass must reproduce the model's own per-sample prediction."""
+    for i in range(5):
+        assert np.isclose(model.predict(X[i]), out[i]), i
+
+
+def probe_errors(F_tr, y_tr, F_te, y_te):
+    """Train / test MSE of a ridge regression from features F to the target y."""
+    mu, sd = F_tr.mean(axis=0), F_tr.std(axis=0)
+    sd[sd < 1e-12] = 1.0                      # dead units / constant inputs
+    A_tr, A_te = (F_tr - mu) / sd, (F_te - mu) / sd
+    ym = y_tr.mean()
+    w = np.linalg.solve(A_tr.T @ A_tr + RIDGE * len(A_tr) * np.eye(A_tr.shape[1]), A_tr.T @ (y_tr - ym))
+    mse = lambda A, y: float(np.mean((A @ w + ym - y) ** 2))   # noqa: E731
+    return mse(A_tr, y_tr), mse(A_te, y_te)
+
+
+def load_checkpoint(dname, oname, mode):
+    path = os.path.join(MODELS_DIR, f"{dname}_{oname.replace(' ', '_')}_{mode}.pkl")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return pickle.load(f)
+
+
+def layer_profile(model, X_tr, y_tr, X_te, y_te):
+    """[(train, test)] MSE at input, hidden layer 1..L and output."""
+    h_tr, out_tr = forward_layers(model, X_tr)
+    h_te, out_te = forward_layers(model, X_te)
+    check_forward(model, X_tr, out_tr)
+    layers = [(X_tr, X_te)] + list(zip(h_tr, h_te))
+    prof = [probe_errors(a, y_tr, b, y_te) for a, b in layers]
+    prof.append((float(np.mean((out_tr - y_tr) ** 2)), float(np.mean((out_te - y_te) ** 2))))
+    return prof
+
+
+def run(dname, oname, X_all, y_all) -> list:
+    """Plot one dataset/output; return one summary row per (method, layer)."""
+    tag = f"{dname}_{oname}"
+    models = {m: load_checkpoint(dname, oname, m) for m, _, _ in METHODS}
+    if not any(models.values()):
+        print(f"[skip] {tag}: no checkpoints in {MODELS_DIR}/")
+        return []
+    X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, SEED)[:4]
+    print(f"\ndataset={tag}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}")
+
+    fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
+    rows, labels = [], None
+    for mode, name, color in METHODS:
+        if models[mode] is None:
+            print(f"[warn] {tag}: no {mode} checkpoint")
+            continue
+        prof = layer_profile(models[mode], X_tr, y_tr, X_te, y_te)
+        n_hidden = len(prof) - 2
+        labels = ["input"] + [f"layer {l}" for l in range(1, n_hidden + 1)] + ["output"]
+        x = np.arange(len(prof))
+        ax.plot(x, [p[0] for p in prof], color=color, ls="-", marker="o", ms=3, label=f"{name} train")
+        ax.plot(x, [p[1] for p in prof], color=color, ls="--", marker="s", ms=3, label=f"{name} test")
+        for lab, (tr, te) in zip(labels, prof):
+            rows.append(dict(method=mode, dataset=tag, layer=lab, train_mse=round(tr, 5), test_mse=round(te, 5)))
+            print(f"[{mode:>12}] {lab:>8}: train MSE={tr:.4f}  test MSE={te:.4f}")
+    ax.set_yscale("log")
+    ax.set_xticks(np.arange(len(labels)), labels)
+    ax.set_ylabel("MSE (standardised target)")
+    ax.set_title(f"{tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
+                 loc="left", fontsize=9, pad=2)
+    ax.legend(frameon=False, ncol=2)
+    fig.tight_layout()
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = os.path.join(OUT_DIR, f"{tag}.pdf")
+    fig.savefig(path, bbox_inches="tight")
+    plt.close(fig)
+    print("saved", os.path.normpath(path))
+    return rows
+
+
+def main(wanted) -> None:
+    setup_style()
+    rows = []
+    for dname, loader, onames in DATASETS:
+        if wanted and dname not in wanted:
+            continue
+        X, Y = loader()
+        for oi, oname in enumerate(onames):
+            rows += run(dname, oname, X, Y[:, oi] if Y.ndim == 2 else Y)
+    if not rows:
+        raise SystemExit("nothing plotted: no matching dataset with checkpoints")
+    path = os.path.join(OUT_DIR, "summary.csv")
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    print("saved", os.path.normpath(path))
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--datasets", type=str, default=None,
+                    help="comma-separated dataset names (default: all)")
+    args = ap.parse_args()
+    main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

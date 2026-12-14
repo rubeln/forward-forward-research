@@ -35,7 +35,8 @@ from forward_once_regression_multiple import (
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
-    load_bike_sharing, load_auto_mpg
+    load_bike_sharing, load_auto_mpg, load_appliances_energy,
+    load_machine_tool_wear, load_uji_indoor_loc
 )
 
 OUT_DIR = "results_comparison_forward"
@@ -60,6 +61,9 @@ DATASETS = [
     ("Wine_Quality",      load_wine_quality,      ["Quality"]),
     ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
     ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
+    ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
+    ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
 ]
 
 
