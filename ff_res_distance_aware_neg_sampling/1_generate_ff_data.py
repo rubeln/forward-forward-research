@@ -42,6 +42,7 @@ SPLIT        = 0.20
 CV_FACTOR_MIN = 0.5  # clamp bounds for the CV-adaptive delta_factor
 CV_FACTOR_MAX = 1.5
 CALIBRATION_HIDDEN = 64  # mirrors HIDDEN[0] in 2_train_ff_regression.py, used by adaptive_theta()
+THETA_FLOOR = 2.0  # mirrors THETA in 2_train_ff_regression.py; calibrated theta below ln(2) collapses features
 
 DATA_DIR = "data"
 
@@ -66,7 +67,10 @@ def adaptive_theta(X_train: np.ndarray, y_train_pos: np.ndarray, y_train_neg: np
     (G = sum(ReLU(.)**2)). Layer 0's vector is L2-normalized, so the label column's
     contribution -- and thus how naturally separable positive/negative goodness is --
     shrinks as in_size grows; calibrating per dataset avoids a single fixed theta
-    accidentally being unreachable (too high) or trivial (too low) across datasets."""
+    accidentally being unreachable (too high) or trivial (too low) across datasets.
+    The result is floored at THETA_FLOOR: for theta below ln(2) the equilibrium
+    goodness of indistinguishable inputs is at or below zero, which shrinks the layer's
+    activations and collapses the features (high-dimensional, low-separability datasets)."""
     fan_in = X_train.shape[1] + 1
     rng = np.random.default_rng(seed)
     W0 = rng.standard_normal((fan_in, CALIBRATION_HIDDEN)) * np.sqrt(2.0 / fan_in)
@@ -80,7 +84,7 @@ def adaptive_theta(X_train: np.ndarray, y_train_pos: np.ndarray, y_train_neg: np
         for k in range(y_train_neg.shape[1])
     ])
 
-    return float((g_pos.mean() + g_neg.mean()) / 2.0)
+    return float(max(THETA_FLOOR, (g_pos.mean() + g_neg.mean()) / 2.0))
 
 
 # ─── Synthetic fallback ──────────────────────────────────────────────────────
