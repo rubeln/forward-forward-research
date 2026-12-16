@@ -43,11 +43,12 @@ _gen   = _load_sibling_module("1_generate_ff_data.py", "_ff_gen")
 _train = _load_sibling_module("2_train_ff_regression.py", "_ff_train")
 
 SEED, SPLIT = _gen.SEED, _gen.SPLIT
+seed_list, seed_suffix = _gen.seed_list, _gen.seed_suffix
 DistanceAwareFFRegressor = _train.DistanceAwareFFRegressor
 MODELS_DIR = _train.MODELS_DIR
 
 OUT_DIR = "results"
-N_RUNS  = 5
+N_SEEDS = 5
 MODE    = "forward_forward"
 
 DATASETS = [
@@ -85,10 +86,10 @@ def _split_and_scale(X, y, seed):
     return X_te, y_tes, ym, ys
 
 
-def _load_model(dname, oname):
+def _load_model(dname, oname, seed):
     """Reconstruct a DistanceAwareFFRegressor from its saved .npz, or None if not found."""
     safe_oname = oname.replace(" ", "_")
-    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_ff_distance_aware.npz")
+    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_ff_distance_aware{seed_suffix(seed)}.npz")
     if not os.path.exists(model_path):
         print(f"  [WARNING] Model not found: {model_path}")
         return None
@@ -103,13 +104,13 @@ def _load_model(dname, oname):
     return model
 
 
-def run_once(model, X, y, run):
-    """Evaluate a pre-trained model on a fresh random test split, returning
-    (mae, rmse, pred, true) on the original target scale."""
+def run_once(model, X, y, seed):
+    """Evaluate the model trained with `seed` on the test split of that same seed,
+    returning (mae, rmse, pred, true) on the original target scale."""
     if model is None:
         return None, None, None, None
 
-    X_te, y_tes, ym, ys = _split_and_scale(X, y, SEED + run)
+    X_te, y_tes, ym, ys = _split_and_scale(X, y, seed)
     pred = model.predict(X_te) * ys + ym
     true = y_tes * ys + ym
     err = pred - true
@@ -139,20 +140,19 @@ def main(args):
         for y, oname in output_iter:
             tag = f"{dname}_{oname}"
 
-            model = _load_model(dname, oname)
-            if model is None:
-                print(f"  [{MODE}] {tag}: SKIPPED (model not found)")
-                continue
-
-            list_mae, list_rmse, all_predictions = [], [], []
-            for run in range(args.runs):
-                mae, rmse, pred, true = run_once(model, X, y, run)
+            list_mae, list_rmse, all_predictions, seeds = [], [], [], []
+            for seed in seed_list(args.seeds):
+                model = _load_model(dname, oname, seed)
+                if model is None:
+                    continue
+                mae, rmse, pred, true = run_once(model, X, y, seed)
                 if mae is not None:
-                    print(f"  [{MODE}] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
+                    print(f"  [{MODE}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                     list_mae.append(mae)
                     list_rmse.append(rmse)
+                    seeds.append(seed)
                     all_predictions.append(pd.DataFrame({
-                        "real": true, "predicted": pred, "error": np.abs(true - pred), "run": run,
+                        "real": true, "predicted": pred, "error": np.abs(true - pred), "run": seed,
                     }))
 
             if list_mae:
@@ -161,8 +161,9 @@ def main(args):
                     predictions_path, index=True, index_label="index")
                 print(f"  [{MODE}] Predictions saved to {predictions_path}")
 
-                df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
-                df.loc["mean"] = df.mean()
+                df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse}, index=seeds)
+                df.loc["mean"] = df.iloc[: len(seeds)].mean()
+                df.loc["std"] = df.iloc[: len(seeds)].std(ddof=1) if len(seeds) > 1 else np.nan
                 metrics_path = os.path.join(OUT_DIR, f"{tag}_metrics_{MODE}.csv")
                 df.to_csv(metrics_path, index=True, index_label="index")
                 print(f"  [{MODE}] Metrics saved to {metrics_path} "
@@ -176,8 +177,9 @@ def add_arguments():
         prog="3_predict",
         description="Evaluate the Distance-Aware Negative Sampling FF regressor's MAE/RMSE "
                     "and dump actual per-sample predictions over multiple runs.")
-    ap.add_argument("--runs", type=int, default=N_RUNS,
-                    help=f"number of repeated eval runs per dataset/output (default: {N_RUNS})")
+    ap.add_argument("--seeds", "--runs", dest="seeds", type=int, default=N_SEEDS,
+                    help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
+                         "model is evaluated on the test split of its own seed")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names to run (default: all)")
     return ap.parse_args()

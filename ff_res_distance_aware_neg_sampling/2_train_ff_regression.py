@@ -44,6 +44,16 @@ from perf_tracker import PerfRun, count_flops, peak_bytes, peak_bytes_scaled, sp
 SEED = 42
 np.random.seed(SEED)
 
+
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
 HIDDEN           = [64, 32, 16]   # Goodness layers (input(+y) -> 64 -> 32 -> 16)
 THETA            = 2.0            # Goodness threshold theta (shared across all layers)
 LR_FF            = 0.8e-3
@@ -307,9 +317,10 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
     infer = count_flops(predict, model, X_test[:1])
     peak["inference"] = peak_bytes(predict, model, X_test[:1])
     perf.add("eval", count_flops(predict, model, X_test))
-    perf.finish(model, inference=infer, peak=peak,
-                extra={"epochs_per_layer": epochs_per_layer, "theta": theta,
-                       "n_updates": n * epochs_per_layer * len(model.W), "batch_size": 1})
+    if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
+        perf.finish(model, inference=infer, peak=peak,
+                    extra={"epochs_per_layer": epochs_per_layer, "theta": theta,
+                           "n_updates": n * epochs_per_layer * len(model.W), "batch_size": 1})
 
     pred_test_s = model.predict(X_test)
     pred_test = pred_test_s * ys + ym
@@ -349,21 +360,27 @@ def main(args):
             continue
 
         print(f"\n{'='*62}\n  Dataset: {tag}\n{'='*62}")
-        data = np.load(npz_path)
-        theta = args.theta if args.theta is not None else (
-            float(data["theta"]) if "theta" in data.files else THETA)
-        model, (mae, mse, r2) = train_and_evaluate(
-            data, hidden=hidden, theta=theta, lr=args.lr,
-            epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
-            ridge_lambda=args.ridge_lambda, tag=tag)
+        for seed in seed_list(args.seeds):
+            seed_path = npz_path[: -len(".npz")] + seed_suffix(seed) + ".npz"
+            if not os.path.exists(seed_path):
+                print(f"  [WARNING] {seed_path} missing - run 1_generate_ff_data.py --seeds {args.seeds}")
+                continue
+            print(f"\n  --- seed {seed} ({args.seeds} seed(s) in total) ---")
+            data = np.load(seed_path)
+            theta = args.theta if args.theta is not None else (
+                float(data["theta"]) if "theta" in data.files else THETA)
+            model, (mae, mse, r2) = train_and_evaluate(
+                data, hidden=hidden, theta=theta, lr=args.lr,
+                epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
+                ridge_lambda=args.ridge_lambda, tag=tag, seed=seed)
 
-        print(f"\n  -> Test (original scale)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}  (theta={theta:.4f})")
+            print(f"\n  -> Test (original scale)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}  (theta={theta:.4f})")
 
-        model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware.npz")
-        save_model(model_path, model)
-        print(f"  -> Model saved: {model_path}")
+            model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware{seed_suffix(seed)}.npz")
+            save_model(model_path, model)
+            print(f"  -> Model saved: {model_path}")
 
-        summary.append((tag, mae, mse, r2, theta))
+            summary.append((f"{tag}{seed_suffix(seed)}", mae, mse, r2, theta))
 
     print(f"\n{'='*62}")
     print("  Summary")
@@ -377,6 +394,9 @@ def add_arguments():
         prog="2_train_ff_regression",
         description="Train the Distance-Aware Negative Sampling Forward-Forward regressor "
                     "on the .npz splits written by 1_generate_ff_data.py.")
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+                         "its own split; needs 1_generate_ff_data.py --seeds N (default: 1)")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset/output tags to train (default: all)")
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN),

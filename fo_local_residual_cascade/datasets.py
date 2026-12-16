@@ -32,6 +32,16 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(_HERE, "data_cache")
 
 
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
+
 # ── split / scaling protocol ────────────────────────────────────────────────
 
 def split_and_scale(X: np.ndarray, y: np.ndarray, seed: int, split: float = SPLIT):

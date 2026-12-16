@@ -1,7 +1,7 @@
 """Shared helpers for the thesis figures (plotting and logging only, the model is untouched).
 
 ``train_layer_logged`` mirrors ``ResidualGoodnessFF.train_layer`` step by step (same batching,
-same RNG use, same checkpoint rule) and only adds optional logging / snapshots.
+same RNG use) and only adds optional logging / snapshots.
 ``check_equivalence`` verifies that it reproduces ``train_layer`` bit for bit.
 """
 
@@ -63,22 +63,18 @@ def make_model(data: dict, cfg: dict = CFG) -> ResidualGoodnessFF:
 
 @dataclass
 class Log:
-    epochs: list = field(default_factory=list)       # epochs with a validation evaluation
-    val_mse: list = field(default_factory=list)
     train_epochs: list = field(default_factory=list)
     train_loss: list = field(default_factory=list)   # mean cross-entropy per sample
-    best_epoch: int = 0
     snapshots: dict = field(default_factory=dict)    # name -> W
 
 
 def train_layer_logged(model, level, ctx, target, lr, epochs, batch, rng,
-                       val=None, snapshot_epochs=(), log: Log | None = None):
+                       snapshot_epochs=(), log: Log | None = None):
     """Same computation as ``model.train_layer`` plus optional logging and weight snapshots."""
     log = log if log is not None else Log()
     layer = model.layers[level]
     k_all = layer.nearest(target)
     n = len(target)
-    best = (np.inf, None, 0)
     log.snapshots["init"] = layer.W.copy()
 
     for ep in range(1, epochs + 1):
@@ -91,18 +87,9 @@ def train_layer_logged(model, level, ctx, target, lr, epochs, batch, rng,
         log.train_loss.append(total / (n // batch * batch))
         if ep in snapshot_epochs:
             log.snapshots[f"epoch{ep}"] = layer.W.copy()
-        if val is not None:
-            v = model.layer_mse(level, *val)
-            log.epochs.append(ep)
-            log.val_mse.append(v)
-            if v < best[0]:
-                best = (v, layer.W.copy(), ep)
         if ep == epochs:
             log.snapshots["last"] = layer.W.copy()
 
-    if best[1] is not None:
-        layer.W[...] = best[1]
-        log.best_epoch = best[2]
     log.snapshots["final"] = layer.W.copy()
     return log
 
@@ -111,20 +98,17 @@ def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epoch
     """Train ``n_layers`` layers like ``train.train_one``; return model, logs and per-layer inputs."""
     model = make_model(data, cfg)
     rng = np.random.default_rng(SEED + 2)
-    X_fit, X_val = data["X_train"], data["X_val"]
+    X_fit = data["X_train"]
     ctx, residual = X_fit, data["y_train_pos"].copy()
-    ctx_val, residual_val = X_val, data["y_val"].copy()
     logs, state = [], []
     for level in range(n_layers):
         model.add_layer(residual)
         log = train_layer_logged(
             model, level, ctx, residual, cfg["lr"], cfg["epochs"], cfg["batch"], rng,
-            val=(ctx_val, residual_val), snapshot_epochs=snapshot_epochs)
+            snapshot_epochs=snapshot_epochs)
         logs.append(log)
-        state.append(dict(ctx=ctx, residual=residual, ctx_val=ctx_val, residual_val=residual_val))
+        state.append(dict(ctx=ctx, residual=residual))
         residual, ctx = model.advance(level, ctx, residual, X_fit)
-        if level + 1 < n_layers:
-            residual_val, ctx_val = model.advance(level, ctx_val, residual_val, X_val)
     return model, logs, state
 
 
@@ -133,11 +117,10 @@ def check_equivalence(data: dict, cfg: dict = CFG, epochs: int = 3) -> float:
     a, b = make_model(data, cfg), make_model(data, cfg)
     for m in (a, b):
         m.add_layer(data["y_train_pos"])
-    val = (data["X_val"], data["y_val"])
     a.train_layer(0, data["X_train"], data["y_train_pos"], cfg["lr"], epochs, cfg["batch"],
-                  np.random.default_rng(7), val=val, log_every=10 ** 6)
+                  np.random.default_rng(7), log_every=10 ** 6)
     train_layer_logged(b, 0, data["X_train"], data["y_train_pos"], cfg["lr"], epochs,
-                       cfg["batch"], np.random.default_rng(7), val=val)
+                       cfg["batch"], np.random.default_rng(7))
     return float(np.abs(a.layers[0].W - b.layers[0].W).max())
 
 

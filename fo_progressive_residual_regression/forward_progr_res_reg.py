@@ -47,6 +47,16 @@ from perf_tracker import PerfRun, count_flops, peak_bytes
 SEED      = 42
 np.random.seed(SEED)
 
+
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
 HIDDEN    = [64, 32, 16]   # Hidden layers (identical for FO & Adam)
 MAX_EP    = 200
 SPLIT     = 0.20
@@ -118,8 +128,8 @@ class ForwardOnceRegressor:
           b_out_list[l] -= LR_OUT * clip(e_l)
     """
 
-    def __init__(self, in_size: int):
-        rng = np.random.default_rng(SEED)
+    def __init__(self, in_size: int, seed: int = SEED):
+        rng = np.random.default_rng(seed)
         self.in_size = in_size # number of input features
         self.sizes = [in_size] + HIDDEN        # e.g. [8, 64, 32, 16]
         self.nh    = len(self.sizes) - 1 # number of hidden layers
@@ -206,8 +216,8 @@ class AdamRegressor:
       with Adam. Online training (1 sample per update), t counts across all steps.
     """
 
-    def __init__(self, in_size: int):
-        rng = np.random.default_rng(SEED)
+    def __init__(self, in_size: int, seed: int = SEED):
+        rng = np.random.default_rng(seed)
         self.in_size = in_size
         self.sizes = [in_size] + HIDDEN
         self.nh    = len(self.sizes) - 1
@@ -499,7 +509,7 @@ def _probe(model, x: np.ndarray, y: float) -> dict:
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
 def run_experiment(X: np.ndarray, y: np.ndarray,
-                   dname: str, oname: str, modes=MODES):
+                   dname: str, oname: str, modes=MODES, seed: int = SEED):
     """
     Trains the models selected in `modes` ("forward_once", "adam", or both)
     for MAX_EP episodes each on one dataset and saves a comparison PNG plot.
@@ -507,7 +517,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     unknown = set(modes) - set(VALID_MODES)
     if unknown:
         raise ValueError(f"unknown mode(s) {unknown}; choices: {VALID_MODES}")
-    rng    = np.random.default_rng(SEED)
+    rng    = np.random.default_rng(seed)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
     X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
@@ -534,8 +544,8 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     # ── Forward-Once ──────────────────────────────────────────────────────
     if "forward_once" in modes:
-        fo     = ForwardOnceRegressor(in_sz)
-        rng_fo = np.random.default_rng(SEED + 1)
+        fo     = ForwardOnceRegressor(in_sz, seed)
+        rng_fo = np.random.default_rng(seed + 1)
 
         print(f"\n  [Forward-Once] {tag}")
         perf_fo = PerfRun(PROJECT, dname, oname, "forward_once", arch,
@@ -560,15 +570,16 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
                       f"  Test={fo_te_hist[-1]:.4f}")
         print(f"  -> Forward-Once best checkpoint: epoch {best_fo_epoch}/{MAX_EP}"
               f"  (Test MSE={best_fo_test_mse:.4f})")
-        perf_fo.finish(best_fo_state, inference=probe_fo["infer"],
-                        peak=probe_fo["peak"],
-                        extra={"epochs_run": MAX_EP, "best_epoch": best_fo_epoch,
-                               "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
+        if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
+            perf_fo.finish(best_fo_state, inference=probe_fo["infer"],
+                           peak=probe_fo["peak"],
+                           extra={"epochs_run": MAX_EP, "best_epoch": best_fo_epoch,
+                                  "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Adam ──────────────────────────────────────────────────────────────
     if "adam" in modes:
-        ad      = AdamRegressor(in_sz)
-        rng_ad  = np.random.default_rng(SEED + 1)   # same order as FO
+        ad      = AdamRegressor(in_sz, seed)
+        rng_ad  = np.random.default_rng(seed + 1)   # same order as FO
 
         print(f"\n  [Adam] {tag}")
         perf_ad = PerfRun(PROJECT, dname, oname, "adam", arch,
@@ -593,10 +604,11 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
                       f"  Test={ad_te_hist[-1]:.4f}")
         print(f"  -> Adam best checkpoint: epoch {best_ad_epoch}/{MAX_EP}"
               f"  (Test MSE={best_ad_test_mse:.4f})")
-        perf_ad.finish(best_ad_state, inference=probe_ad["infer"],
-                        peak=probe_ad["peak"],
-                        extra={"epochs_run": MAX_EP, "best_epoch": best_ad_epoch,
-                               "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
+        if seed == SEED:
+            perf_ad.finish(best_ad_state, inference=probe_ad["infer"],
+                           peak=probe_ad["peak"],
+                           extra={"epochs_run": MAX_EP, "best_epoch": best_ad_epoch,
+                                  "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Plot (only the trained mode(s)) ───────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -628,7 +640,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     plt.tight_layout()
     safe_oname = oname.replace(" ", "_")
-    fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse.png")
+    fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse{seed_suffix(seed)}.png")
     fig.savefig(fname, dpi=150)
     plt.close()
     print(f"\n  -> Plot saved: {fname}")
@@ -636,13 +648,13 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     # ── Save best (lowest test-MSE) checkpoints for the trained mode(s) ──
     os.makedirs(MODELS_DIR, exist_ok=True)
     if "forward_once" in modes:
-        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_forward.pkl")
+        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_forward{seed_suffix(seed)}.pkl")
         with open(fo_path, "wb") as f:
             pickle.dump(best_fo_state, f)
         print(f"  -> Forward-Once model saved: {fo_path}")
 
     if "adam" in modes:
-        ad_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_adam.pkl")
+        ad_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_adam{seed_suffix(seed)}.pkl")
         with open(ad_path, "wb") as f:
             pickle.dump(best_ad_state, f)
         print(f"  -> Adam model saved: {ad_path}")
@@ -696,9 +708,13 @@ def main(args):
         # Multi-dimensional output: one network per output
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
             for oi, oname in enumerate(onames):
-                run_experiment(X, Y[:, oi], dname, oname, modes=modes)
+                for seed in seed_list(args.seeds):
+                    print(f"\n  --- seed {seed} ({args.seeds} seed(s) in total) ---")
+                    run_experiment(X, Y[:, oi], dname, oname, modes=modes, seed=seed)
         else:
-            run_experiment(X, Y, dname, onames[0], modes=modes)
+            for seed in seed_list(args.seeds):
+                print(f"\n  --- seed {seed} ({args.seeds} seed(s) in total) ---")
+                run_experiment(X, Y, dname, onames[0], modes=modes, seed=seed)
 
     print(f"\n{'='*62}")
     print("  All experiments completed.")
@@ -710,6 +726,9 @@ def add_arguments():
     ap = argparse.ArgumentParser(
         prog="forward_once_regression_multiple",
         description="Train Forward-Once and/or Adam regressors per dataset.")
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+                         "its own split (default: 1 = only the base seed)")
     ap.add_argument("--modes", type=str, default=",".join(MODES),
                     help=f"comma-separated modes to train: {', '.join(VALID_MODES)} "
                          f"(default: {','.join(MODES)})")

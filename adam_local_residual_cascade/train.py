@@ -31,7 +31,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from datasets import DATASETS, SEED, iter_outputs, split_and_scale
+from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale
 from model import AdamResidualCascade
 from perf_tracker import PerfRun, count_flops, peak_bytes
 
@@ -59,10 +59,10 @@ def _mse(model, X, y) -> float:
     return float(np.mean((model.predict(X) - y) ** 2))
 
 
-def train_one(X, y, dname: str, oname: str, cfg) -> dict:
-    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, SEED)
+def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
+    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed)
 
-    rng = np.random.default_rng(SEED + 1)
+    rng = np.random.default_rng(seed + 1)
     order = rng.permutation(len(X_tr))
     n_val = max(1, int(len(X_tr) * VAL_FRACTION))
     X_val, y_val = X_tr[order[:n_val]], y_tr[order[:n_val]]
@@ -71,7 +71,7 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
     model = AdamResidualCascade(
         in_size=X_fit.shape[1], hidden=cfg.hidden, leak=cfg.leak, shrink=cfg.shrink,
         lambda_var=cfg.lambda_var, lambda_cov=cfg.lambda_cov, reg_cap=cfg.reg_cap,
-        weight_decay=cfg.weight_decay, seed=SEED)
+        weight_decay=cfg.weight_decay, seed=seed)
     model.set_steps_per_epoch(int(np.ceil(len(X_fit) / cfg.batch)))
 
     arch = f"{X_fit.shape[1]}->" + "->".join(str(h) for h in cfg.hidden)
@@ -150,10 +150,11 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
           "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(profile)))
 
     peak["inference"] = peak_bytes(lambda m, xb: m.predict(xb), best_model, x1)
-    perf.finish(best_model, inference=infer, peak=peak,
-                extra={"epochs_run": len(hist["train"]), "best_epoch": best["epoch"],
-                       "active_depth": best_model.active_depth,
-                       "n_updates": n_updates, "batch_size": cfg.batch})
+    if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
+        perf.finish(best_model, inference=infer, peak=peak,
+                    extra={"epochs_run": len(hist["train"]), "best_epoch": best["epoch"],
+                           "active_depth": best_model.active_depth,
+                           "n_updates": n_updates, "batch_size": cfg.batch})
 
     return {"model": best_model, "hist": hist, "profile": profile,
             "best_epoch": best["epoch"], "arch": arch,
@@ -161,12 +162,13 @@ def train_one(X, y, dname: str, oname: str, cfg) -> dict:
             "y_mean": ym, "y_std": ys}
 
 
-def save_outputs(res: dict, dname: str, oname: str) -> None:
+def save_outputs(res: dict, dname: str, oname: str, seed: int = SEED) -> None:
+    sfx = seed_suffix(seed)
     os.makedirs(MODELS_DIR, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
     tag = f"{dname}_{oname.replace(' ', '_')}"
 
-    with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl"), "wb") as f:
+    with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}{sfx}.pkl"), "wb") as f:
         pickle.dump({"model": res["model"], "best_epoch": res["best_epoch"],
                      "arch": res["arch"], "active_depth": res["active_depth"],
                      "y_mean": res["y_mean"], "y_std": res["y_std"]}, f)
@@ -197,9 +199,9 @@ def save_outputs(res: dict, dname: str, oname: str) -> None:
     ax2.grid(True, alpha=0.3)
 
     plt.tight_layout()
-    fig.savefig(os.path.join(OUT_DIR, f"{tag}_mse.png"), dpi=150)
+    fig.savefig(os.path.join(OUT_DIR, f"{tag}_mse{sfx}.png"), dpi=150)
     plt.close(fig)
-    print(f"  -> saved: {MODELS_DIR}/{tag}_{MODE}.pkl  and  {OUT_DIR}/{tag}_mse.png")
+    print(f"  -> saved: {MODELS_DIR}/{tag}_{MODE}{sfx}.pkl  and  {OUT_DIR}/{tag}_mse{sfx}.png")
 
 
 def main(cfg) -> None:
@@ -218,8 +220,10 @@ def main(cfg) -> None:
         print(f"\n{'=' * 66}\n  Dataset: {dname}\n{'=' * 66}")
         X, Y = loader()
         for y, oname in iter_outputs(Y, onames):
-            res = train_one(X, y, dname, oname, cfg)
-            save_outputs(res, dname, oname)
+            for seed in seed_list(cfg.seeds):
+                print(f"\n  --- seed {seed} ({cfg.seeds} seed(s) in total) ---")
+                res = train_one(X, y, dname, oname, cfg, seed)
+                save_outputs(res, dname, oname, seed)
 
     print(f"\n{'=' * 66}\n  Done. Models in {MODELS_DIR}/, plots in {OUT_DIR}/\n{'=' * 66}")
 
@@ -229,6 +233,9 @@ def parse_args():
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names (default: all)")
     ap.add_argument("--epochs", type=int, default=EPOCHS)
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+                         "its own split (default: 1 = only the base seed)")
     ap.add_argument("--batch", type=int, default=BATCH)
     ap.add_argument("--lr", type=float, default=LR)
     ap.add_argument("--patience", type=int, default=PATIENCE)

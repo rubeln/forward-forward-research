@@ -23,6 +23,12 @@ Usage:
     python3 2_train_ff_regression.py
     python3 2_train_ff_regression.py --datasets California_Housing
     python3 2_train_ff_regression.py --epochs_per_layer 30 --lr 5e-4
+
+Training curves: after every epoch (--monitor_every) a throw-away Ridge head is fitted
+on the layers trained so far and its train/test MSE (standardized target) is written to
+results_plots/<tag>_history.csv and plotted to results_plots/<tag>_mse.png (see
+plot_training.py, which can also replot from the CSV without retraining). The monitor
+is read-only: it does not touch the weights or the RNG.
 """
 
 import argparse
@@ -40,6 +46,16 @@ from perf_tracker import PerfRun, count_flops, peak_bytes, peak_bytes_scaled, sp
 SEED = 42
 np.random.seed(SEED)
 
+
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
 HIDDEN           = [64, 32, 16]   # Goodness layers (input(+y) -> 64 -> 32 -> 16)
 THETA            = 2.0            # Goodness threshold theta (shared across all layers)
 LR_FF            = 0.8e-3
@@ -49,6 +65,8 @@ RIDGE_LAMBDA     = 1.0            # L2 regularization of the analytic readout he
 
 DATA_DIR   = "data"
 MODELS_DIR = "models"
+OUT_DIR    = "results_plots"     # per-epoch train/test MSE curves (CSV + PNG)
+MONITOR_EVERY = 1                # record MSE every N epochs per layer (0 = off)
 PROJECT    = "ff_distance_aware_neg_sampling"
 MODE       = "forward_forward"   # same suffix as 3_predict.py
 
@@ -110,10 +128,14 @@ class DistanceAwareFFRegressor:
 
     def train(self, X_train: np.ndarray, y_train_pos: np.ndarray, y_train_neg: np.ndarray,
              lr: float = LR_FF, epochs_per_layer: int = EPOCHS_PER_LAYER,
-             grad_clip: float = GRAD_CLIP, rng=None):
+             grad_clip: float = GRAD_CLIP, rng=None, monitor=None):
         """Greedy layer-wise training: train layer l, freeze it, forward both the
         positive and every negative representation to build layer l+1's inputs,
-        repeat."""
+        repeat.
+
+        monitor: optional read-only callback ``monitor(layer_idx, epoch, mean_loss)``
+        called after every epoch (layer_idx is 0-based, epoch 1-based). It must not
+        modify the model or consume ``rng``; off by default."""
         if rng is None:
             rng = np.random.default_rng(SEED + 1)
 
@@ -123,28 +145,42 @@ class DistanceAwareFFRegressor:
 
         for l, W in enumerate(self.W):
             print(f"\n  [Layer {l + 1}/{len(self.W)}]  fan_in={W.shape[0]}  fan_out={W.shape[1]}")
+            on_epoch = None if monitor is None else (lambda ep, loss, l=l: monitor(l, ep, loss))
             _, final_loss = _train_layer(W, A_pos, A_neg_list, self.theta, lr,
                                         epochs_per_layer, grad_clip, rng,
-                                        log_prefix=f"L{l + 1} ")
+                                        log_prefix=f"L{l + 1} ", on_epoch=on_epoch)
             print(f"  -> Layer {l + 1} frozen  (final mean_loss={final_loss:.4f})")
 
             if l < len(self.W) - 1:   # freeze & forward for the next layer
                 A_pos = _l2_norm_rows(relu(A_pos @ W))
                 A_neg_list = [_l2_norm_rows(relu(A_neg @ W)) for A_neg in A_neg_list]
 
-    def forward_layers_readout(self, X: np.ndarray) -> list:
+    def forward_layers_readout(self, X: np.ndarray, n_layers: int = None) -> list:
         """Zero-padded (no label leakage) forward pass; returns every hidden
         layer's raw (un-normalized) activations for the concatenated Ridge
-        readout head."""
+        readout head. n_layers limits the pass to the first n_layers layers
+        (default: all)."""
+        Ws = self.W if n_layers is None else self.W[:n_layers]
         y_zero = np.zeros(X.shape[0])
         A = self._layer0_inputs(X, y_zero)
         layer_acts = []
-        for l, W in enumerate(self.W):
+        for l, W in enumerate(Ws):
             H = relu(A @ W)
             layer_acts.append(H)
-            if l < len(self.W) - 1:
+            if l < len(Ws) - 1:
                 A = _l2_norm_rows(H)
         return layer_acts
+
+    def readout_mse(self, X_train, y_train, X_test, y_test,
+                    ridge_lambda: float = RIDGE_LAMBDA, n_layers: int = None) -> tuple:
+        """(train_mse, test_mse) on the standardized target of a throw-away Ridge
+        head fitted on the first n_layers layers. Read-only: self.w_readout and the
+        weights are untouched. Used to monitor training progress."""
+        R_tr = np.concatenate(self.forward_layers_readout(X_train, n_layers), axis=1)
+        R_te = np.concatenate(self.forward_layers_readout(X_test, n_layers), axis=1)
+        w = _ridge_fit(R_tr, y_train, ridge_lambda)
+        return (float(np.mean((_ridge_predict(R_tr, w) - y_train) ** 2)),
+                float(np.mean((_ridge_predict(R_te, w) - y_test) ** 2)))
 
     def fit_readout(self, X_train: np.ndarray, y_train_pos: np.ndarray, ridge_lambda: float = RIDGE_LAMBDA):
         """Fit a single closed-form Ridge head on the concatenation of every
@@ -161,11 +197,12 @@ class DistanceAwareFFRegressor:
 
 def _train_layer(W: np.ndarray, A_pos: np.ndarray, A_neg_list: list,
                  theta: float, lr: float, epochs: int, grad_clip: float,
-                 rng: np.random.Generator, log_prefix: str = "") -> tuple:
+                 rng: np.random.Generator, log_prefix: str = "", on_epoch=None) -> tuple:
     """Per-sample SGD training of a single FF layer's weight matrix (in place).
 
     A_pos: (n, fan_in) L2-normalized positive inputs to this layer.
     A_neg_list: list of (n, fan_in) arrays, one per negative variant.
+    on_epoch: optional read-only callback ``on_epoch(epoch, mean_loss)`` after each epoch.
     Returns (W, mean_loss_of_last_epoch).
     """
     n = A_pos.shape[0]
@@ -198,6 +235,8 @@ def _train_layer(W: np.ndarray, A_pos: np.ndarray, A_neg_list: list,
         mean_loss = total_loss / n
         if ep == 1 or ep % max(1, epochs // 4) == 0 or ep == epochs:
             print(f"    {log_prefix}epoch {ep:>3d}/{epochs}  mean_loss={mean_loss:.4f}")
+        if on_epoch is not None:
+            on_epoch(ep, mean_loss)
     return W, mean_loss
 
 
@@ -240,11 +279,25 @@ def save_model(path: str, model: DistanceAwareFFRegressor):
     np.savez(path, **payload)
 
 
+def save_history(path: str, history: dict):
+    """Write the per-epoch training curves (see train_and_evaluate) as CSV."""
+    cols = list(history)
+    with open(path, "w") as f:
+        f.write(",".join(cols) + "\n")
+        for row in zip(*(history[c] for c in cols)):
+            f.write(",".join(f"{v:.6g}" if isinstance(v, float) else str(v) for v in row) + "\n")
+
+
 # ─── Training & evaluation per dataset ──────────────────────────────────────
 
 def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
                        epochs_per_layer=EPOCHS_PER_LAYER, grad_clip=GRAD_CLIP,
-                       ridge_lambda=RIDGE_LAMBDA, seed=SEED, tag="dataset_target"):
+                       ridge_lambda=RIDGE_LAMBDA, seed=SEED, tag="dataset_target",
+                       monitor_every=0, history=None):
+    """monitor_every > 0 records train/test MSE every that many epochs into `history`
+    (a dict, filled in place): after each monitored epoch of layer l, a throw-away
+    Ridge head is fitted on layers 1..l (earlier ones frozen, layer l as it currently
+    is) and evaluated on the standardized target. Read-only: no effect on training."""
     X_train, y_train_pos, y_train_neg = data["X_train"], data["y_train_pos"], data["y_train_neg"]
     X_test, y_test = data["X_test"], data["y_test"]
     ym, ys = float(data["y_mean"]), float(data["y_std"])
@@ -274,8 +327,19 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
     perf.add("forward", (one - epoch) / k, n)              # inputs/activations between layers
     peak = {"train": peak_bytes_scaled(train_probe, lambda r: rows(r, 1), n)}
 
+    monitor = None
+    if monitor_every > 0 and history is not None:
+        history.update(step=[], layer=[], epoch=[], loss=[], train_mse=[], test_mse=[])
+
+        def monitor(l, ep, loss):
+            if ep % monitor_every and ep != epochs_per_layer:
+                return
+            tr, te = model.readout_mse(X_train, y_train_pos, X_test, y_test, ridge_lambda, n_layers=l + 1)
+            for key, val in zip(history, (l * epochs_per_layer + ep, l + 1, ep, float(loss), tr, te)):
+                history[key].append(val)
+
     model.train(X_train, y_train_pos, y_train_neg, lr=lr, epochs_per_layer=epochs_per_layer,
-               grad_clip=grad_clip, rng=rng)
+               grad_clip=grad_clip, rng=rng, monitor=monitor)
 
     fit = lambda mdl, X, y: mdl.fit_readout(X, y, ridge_lambda=ridge_lambda)  # noqa: E731
     perf.add("readout_fit", count_flops(fit, model, X_train, y_train_pos))
@@ -286,9 +350,10 @@ def train_and_evaluate(data, hidden=HIDDEN, theta=THETA, lr=LR_FF,
     infer = count_flops(predict, model, X_test[:1])
     peak["inference"] = peak_bytes(predict, model, X_test[:1])
     perf.add("eval", count_flops(predict, model, X_test))
-    perf.finish(model, inference=infer, peak=peak,
-                extra={"epochs_per_layer": epochs_per_layer, "theta": theta,
-                       "n_updates": n * epochs_per_layer * len(model.W), "batch_size": 1})
+    if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
+        perf.finish(model, inference=infer, peak=peak,
+                    extra={"epochs_per_layer": epochs_per_layer, "theta": theta,
+                           "n_updates": n * epochs_per_layer * len(model.W), "batch_size": 1})
 
     pred_test_s = model.predict(X_test)
     pred_test = pred_test_s * ys + ym
@@ -326,19 +391,36 @@ def main(args):
             continue
 
         print(f"\n{'='*62}\n  Dataset: {tag}\n{'='*62}")
-        data = np.load(npz_path)
-        model, (mae, mse, r2) = train_and_evaluate(
-            data, hidden=hidden, theta=args.theta, lr=args.lr,
-            epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
-            ridge_lambda=args.ridge_lambda, tag=tag)
+        for seed in seed_list(args.seeds):
+            seed_path = npz_path[: -len(".npz")] + seed_suffix(seed) + ".npz"
+            if not os.path.exists(seed_path):
+                print(f"  [WARNING] {seed_path} missing - run 1_generate_ff_data.py --seeds {args.seeds}")
+                continue
+            print(f"\n  --- seed {seed} ({args.seeds} seed(s) in total) ---")
+            data = np.load(seed_path)
+            history = {}
+            model, (mae, mse, r2) = train_and_evaluate(
+                data, hidden=hidden, theta=args.theta, lr=args.lr,
+                epochs_per_layer=args.epochs_per_layer, grad_clip=args.grad_clip,
+                ridge_lambda=args.ridge_lambda, tag=tag, seed=seed,
+                monitor_every=args.monitor_every, history=history)
 
-        print(f"\n  -> Test (original scale)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
+            print(f"\n  -> Test (original scale)  MAE={mae:.4f}  MSE={mse:.4f}  R^2={r2:.4f}")
 
-        model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware.npz")
-        save_model(model_path, model)
-        print(f"  -> Model saved: {model_path}")
+            model_path = os.path.join(MODELS_DIR, f"{tag}_ff_distance_aware{seed_suffix(seed)}.npz")
+            save_model(model_path, model)
+            print(f"  -> Model saved: {model_path}")
 
-        summary.append((tag, mae, mse, r2))
+            if history:
+                os.makedirs(OUT_DIR, exist_ok=True)
+                hist_path = os.path.join(OUT_DIR, f"{tag}_history{seed_suffix(seed)}.csv")
+                save_history(hist_path, history)
+                print(f"  -> Training curves saved: {hist_path}")
+                if not args.no_plot and seed == SEED:
+                    from plot_training import plot_history
+                    print(f"  -> Plot saved: {plot_history(hist_path)}")
+
+            summary.append((f"{tag}{seed_suffix(seed)}", mae, mse, r2))
 
     print(f"\n{'='*62}")
     print("  Summary")
@@ -352,6 +434,9 @@ def add_arguments():
         prog="2_train_ff_regression",
         description="Train the Distance-Aware Negative Sampling Forward-Forward regressor "
                     "on the .npz splits written by 1_generate_ff_data.py.")
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+                         "its own split; needs 1_generate_ff_data.py --seeds N (default: 1)")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset/output tags to train (default: all)")
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN),
@@ -366,6 +451,11 @@ def add_arguments():
                     help=f"per-sample gradient-norm clip (default: {GRAD_CLIP})")
     ap.add_argument("--ridge_lambda", type=float, default=RIDGE_LAMBDA,
                     help=f"L2 regularization for the Ridge readout head (default: {RIDGE_LAMBDA})")
+    ap.add_argument("--monitor_every", type=int, default=MONITOR_EVERY,
+                    help=f"record train/test MSE every N epochs of each layer for {OUT_DIR}/ "
+                         f"(0 = off; default: {MONITOR_EVERY})")
+    ap.add_argument("--no_plot", action="store_true",
+                    help="only write the history CSV; plot later with plot_training.py")
     return ap.parse_args()
 
 

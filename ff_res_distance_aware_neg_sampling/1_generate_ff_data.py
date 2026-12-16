@@ -38,6 +38,18 @@ from sklearn.preprocessing import StandardScaler
 SEED   = 42
 np.random.seed(SEED)
 
+
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
+SEEDS = [SEED]   # set from --seeds in main(); generate_ff_dataset() writes one split per seed
+
 SPLIT        = 0.20
 CV_FACTOR_MIN = 0.5  # clamp bounds for the CV-adaptive delta_factor
 CV_FACTOR_MAX = 1.5
@@ -304,14 +316,14 @@ def load_uji_indoor_loc():
 
 # ─── Positive/Negative Split Generation ──────────────────────────────────────
 
-def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
-                        delta_factor: float = None, theta: float = None) -> str:
+def _generate_one(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
+                  delta_factor: float = None, theta: float = None, seed: int = SEED) -> str:
     """Same 80/20 split + StandardScaler/target-standardization run_experiment(), 
     then adds two Distance-Aware negatives per training sample and writes a .npz 
     to data/. If delta_factor is None, it is derived per dataset/output from the
     coefficient of variation of the standardized training targets. If theta is
     None, it is calibrated per dataset/output via adaptive_theta()."""
-    rng    = np.random.default_rng(SEED)
+    rng    = np.random.default_rng(seed)
     idx    = rng.permutation(len(X))
     n_test = int(len(X) * SPLIT)
     X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
@@ -339,26 +351,34 @@ def generate_ff_dataset(X: np.ndarray, y: np.ndarray, dname: str, oname: str,
 
     auto_theta = theta is None
     if auto_theta:
-        theta = adaptive_theta(X_tr, y_trs, y_train_neg)
+        theta = adaptive_theta(X_tr, y_trs, y_train_neg, seed=seed)
 
     os.makedirs(DATA_DIR, exist_ok=True)
     safe_oname = oname.replace(" ", "_")
-    fname = os.path.join(DATA_DIR, f"{dname}_{safe_oname}_ff.npz")
+    fname = os.path.join(DATA_DIR, f"{dname}_{safe_oname}_ff{seed_suffix(seed)}.npz")
     np.savez(fname,
              X_train=X_tr, y_train_pos=y_trs, y_train_neg=y_train_neg,
              X_test=X_te, y_test=y_tes,
              y_mean=ym, y_std=ys, delta=delta, theta=theta)
     factor_note = f"{delta_factor:.4f} (auto/CV)" if auto_factor else f"{delta_factor}"
     theta_note = f"{theta:.4f} (auto/calibrated)" if auto_theta else f"{theta}"
-    print(f"  -> {dname}/{oname}: n_train={len(X_tr)}  n_test={len(X_te)}  "
+    print(f"  -> {dname}/{oname} (seed {seed}): n_train={len(X_tr)}  n_test={len(X_te)}  "
           f"in_size={X_tr.shape[1]}  delta={delta:.4f} (factor={factor_note})  theta={theta_note}")
     print(f"     saved: {fname}")
     return fname
 
 
+def generate_ff_dataset(*args, **kwargs) -> str:
+    """One split per seed in SEEDS (see --seeds); returns the base-seed file."""
+    paths = [_generate_one(*args, seed=s, **kwargs) for s in SEEDS]
+    return paths[0]
+
+
 # ─── Main program ────────────────────────────────────────────────────────────
 
 def main(args):
+    global SEEDS
+    SEEDS = seed_list(args.seeds)
     os.makedirs(DATA_DIR, exist_ok=True)
     dataset_filter = {n.strip() for n in args.datasets.split(",")} if args.datasets else None
 
@@ -416,6 +436,9 @@ def add_arguments():
         prog="1_generate_ff_data",
         description="Generate Positive/Negative Forward-Forward regression datasets "
                     "via Distance-Aware Negative Sampling.")
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...); each gets its own split "
+                         "(default: 1 = only the base seed)")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names to generate (default: all)")
     ap.add_argument("--delta_factor", type=float, default=None,

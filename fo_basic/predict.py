@@ -18,7 +18,7 @@ run, and writes a metrics_<mode>.csv per dataset/output/mode with one row per ru
 
 Usage:
     python3 predict.py
-    python3 predict.py --runs 5 --epochs 200
+    python3 predict.py --seeds 5
     python3 predict.py --datasets Diabetes,Airfoil --modes forward_once,adam
 """
 
@@ -31,7 +31,7 @@ import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
 from forward_once_regression_multiple import (
-    SEED, MAX_EP, SPLIT, MODELS_DIR,
+    SEED, MAX_EP, SPLIT, MODELS_DIR, seed_list, seed_suffix,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
@@ -41,7 +41,7 @@ from forward_once_regression_multiple import (
 
 OUT_DIR = "results_comparison_forward"
 OUT_DIR_BY_MODE = {"adam": "results_comparison_adam"}  # modes not listed use OUT_DIR
-N_RUNS = 5
+N_SEEDS = 5
 MODES = ["forward_once", "adam"]
 
 # All known datasets. _load_model() looks up trained_models/ for each entry and
@@ -91,7 +91,7 @@ def _mae_rmse(pred, true):
     return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
 
 
-def _load_model(dname, oname, mode):
+def _load_model(dname, oname, mode, seed):
     """Load a pre-trained model from disk.
     
     Args:
@@ -103,7 +103,7 @@ def _load_model(dname, oname, mode):
         Loaded model object, or None if not found
     """
     safe_oname = oname.replace(" ", "_")
-    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_{mode}.pkl")
+    model_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_{mode}{seed_suffix(seed)}.pkl")
     if not os.path.exists(model_path):
         print(f"  [WARNING] Model not found: {model_path}")
         return None
@@ -113,7 +113,7 @@ def _load_model(dname, oname, mode):
     return model
 
 
-def run_once(mode, model, X, y, run):
+def run_once(mode, model, X, y, seed):
     """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE) on the original target scale.
     
     Args:
@@ -121,7 +121,7 @@ def run_once(mode, model, X, y, run):
         model: pre-trained model object (or None to skip)
         X: input features
         y: target values
-        run: run index (used to seed the train/test split)
+        seed: seed the model was trained with (its own 80/20 test split is used)
     
     Returns:
         (mae, rmse) tuple on the original target scale, or (None, None) if model is None
@@ -129,7 +129,7 @@ def run_once(mode, model, X, y, run):
     if model is None:
         return None, None
     
-    split_seed = SEED + run
+    split_seed = seed
     X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed)
 
     pred = np.array([model.predict(x) for x in X_te]) * ys + ym
@@ -164,22 +164,22 @@ def main(args):
 
             for mode in modes:
                 # Load the pre-trained model
-                model = _load_model(dname, oname, mode)
-                if model is None:
-                    print(f"  [{mode}] {tag}: SKIPPED (model not found)")
-                    continue
-
-                list_mae, list_rmse = [], []
-                for run in range(args.runs):
-                    mae, rmse = run_once(mode, model, X, y, run)
+                list_mae, list_rmse, seeds = [], [], []
+                for seed in seed_list(args.seeds):
+                    model = _load_model(dname, oname, mode, seed)
+                    if model is None:
+                        continue
+                    mae, rmse = run_once(mode, model, X, y, seed)
                     if mae is not None:
-                        print(f"  [{mode}] {tag} run {run}: MAE={mae:.4f}  RMSE={rmse:.4f}")
+                        print(f"  [{mode}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                         list_mae.append(mae)
                         list_rmse.append(rmse)
+                        seeds.append(seed)
 
                 if list_mae:
-                    df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse})
-                    df.loc["mean"] = df.mean()
+                    df = pd.DataFrame({"MAE": list_mae, "RMSE": list_rmse}, index=seeds)
+                    df.loc["mean"] = df.iloc[: len(seeds)].mean()
+                    df.loc["std"] = df.iloc[: len(seeds)].std(ddof=1) if len(seeds) > 1 else np.nan
 
                     out_dir = OUT_DIR_BY_MODE.get(mode, OUT_DIR)
                     os.makedirs(out_dir, exist_ok=True)
@@ -195,8 +195,9 @@ def add_arguments():
     ap = argparse.ArgumentParser(
         prog="predict",
         description="Evaluate Forward-Once/Adam MAE+RMSE over multiple runs per dataset.")
-    ap.add_argument("--runs", type=int, default=N_RUNS,
-                    help=f"number of repeated train+eval runs per dataset/mode (default: {N_RUNS})")
+    ap.add_argument("--seeds", "--runs", dest="seeds", type=int, default=N_SEEDS,
+                    help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
+                         "model is evaluated on the test split of its own seed")
     ap.add_argument("--epochs", type=int, default=MAX_EP,
                     help=f"number of training epochs per run (default: {MAX_EP})")
     ap.add_argument("--datasets", type=str, default=None,

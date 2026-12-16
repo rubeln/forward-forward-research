@@ -39,6 +39,16 @@ CACHE_DIR = os.path.join(_HERE, "data_cache")
 DATA_DIR = "data"
 
 
+def seed_list(n: int) -> list:
+    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
+    return [SEED + i for i in range(max(1, int(n)))]
+
+
+def seed_suffix(seed: int) -> str:
+    """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
+    return "" if seed == SEED else f"_s{seed}"
+
+
 # ── split / scaling protocol (identical to the other projects) ──────────────
 
 def split_and_scale(X: np.ndarray, y: np.ndarray, seed: int, split: float = SPLIT):
@@ -320,10 +330,10 @@ def iter_outputs(Y: np.ndarray, onames):
 
 # ── dataset generation ──────────────────────────────────────────────────────
 
-def generate(X: np.ndarray, y: np.ndarray, dname: str, oname: str) -> str:
-    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, SEED)
+def generate(X: np.ndarray, y: np.ndarray, dname: str, oname: str, seed: int = SEED) -> str:
+    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed)
 
-    rng = np.random.default_rng(SEED + 1)
+    rng = np.random.default_rng(seed + 1)
     order = rng.permutation(len(X_tr))
     n_val = max(1, int(len(X_tr) * VAL_FRACTION))
     X_val, y_val = X_tr[order[:n_val]], y_tr[order[:n_val]]
@@ -331,12 +341,12 @@ def generate(X: np.ndarray, y: np.ndarray, dname: str, oname: str) -> str:
 
     os.makedirs(DATA_DIR, exist_ok=True)
     tag = f"{dname}_{oname.replace(' ', '_')}"
-    path = os.path.join(DATA_DIR, f"{tag}_ff.npz")
+    path = os.path.join(DATA_DIR, f"{tag}_ff{seed_suffix(seed)}.npz")
     np.savez(path,
              X_train=X_fit, y_train_pos=y_fit,
              X_val=X_val, y_val=y_val, X_test=X_te, y_test=y_te,
              y_mean=ym, y_std=ys)
-    print(f"  -> {tag}: fit={len(X_fit)} val={len(X_val)} test={len(X_te)}  "
+    print(f"  -> {tag} (seed {seed}): fit={len(X_fit)} val={len(X_val)} test={len(X_te)}  "
           f"in_size={X_fit.shape[1]}")
     print(f"     saved: {path}")
     return path
@@ -356,7 +366,8 @@ def main(args) -> None:
         print(f"\n{'=' * 66}\n  Dataset: {dname}\n{'=' * 66}")
         X, Y = loader()
         for y, oname in iter_outputs(Y, onames):
-            generate(X, y, dname, oname)
+            for seed in seed_list(args.seeds):
+                generate(X, y, dname, oname, seed)
 
     print(f"\n{'=' * 66}\n  Done. Data in {DATA_DIR}/\n{'=' * 66}")
 
@@ -366,6 +377,9 @@ def parse_args():
                                  description="Build FF regression train/val/test splits.")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names (default: all)")
+    ap.add_argument("--seeds", type=int, default=1,
+                    help="number of seeds (SEED, SEED+1, ...); each gets its own split "
+                         "(default: 1 = only the base seed)")
     return ap.parse_args()
 
 

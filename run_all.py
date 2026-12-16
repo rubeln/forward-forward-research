@@ -6,8 +6,15 @@ Each script runs from its own project directory (paths in the scripts are relati
 the interpreter that started this file, in the order generate -> train -> predict. A failing step
 does not stop the others; failures are listed at the end and reflected in the exit code.
 
+Multi-seed: every method is retrained from scratch for each of the seeds SEED, SEED+1, ...,
+SEED+N-1 (SEED = 42; N = --seeds, default 5), each on its own 80/20 split, and ``predict`` reports
+per-seed MAE/RMSE plus mean and std over the seeds. The base seed keeps the legacy file names,
+the other seeds get an ``_s<seed>`` suffix. Training time therefore grows linearly with --seeds.
+FLOPs/memory (``performance/``) are only recorded for the base seed.
+
 Usage:
-    python3 run_all.py
+    python3 run_all.py                       # 5 seeds per method
+    python3 run_all.py --seeds 1             # legacy single run
     python3 run_all.py --projects fo_basic,fo_local_residual_cascade
     python3 run_all.py --skip-generate --dry-run
 """
@@ -59,9 +66,15 @@ PIPELINES = {
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--projects", help="comma-separated subset of projects (default: all)")
-    ap.add_argument("--skip-generate", action="store_true", help="reuse the existing data/ files")
+    ap.add_argument("--seeds", type=int, default=5,
+                    help="number of seeds per method (SEED, SEED+1, ...), passed to every stage (default: 5)")
+    ap.add_argument("--skip-generate", action="store_true",
+                    help="reuse the existing data/ files (they must have been generated with at least --seeds seeds)")
     ap.add_argument("--dry-run", action="store_true", help="only print what would run")
     args = ap.parse_args()
+
+    if args.seeds < 1:
+        ap.error("--seeds must be >= 1")
 
     wanted = {p.strip() for p in args.projects.split(",")} if args.projects else set(PIPELINES)
     unknown = wanted - set(PIPELINES)
@@ -75,8 +88,8 @@ def main() -> int:
         for stage, script, extra in steps:
             if stage == "generate" and args.skip_generate:
                 continue
-            cmd = [sys.executable, script, *extra]
-            label = f"{project}/{script} {' '.join(extra)}".strip()
+            cmd = [sys.executable, script, *extra, "--seeds", str(args.seeds)]
+            label = f"{project}/{script} {' '.join(cmd[2:])}".strip()
             print(f"\n{'=' * 78}\n  {label}\n{'=' * 78}", flush=True)
             if args.dry_run:
                 continue
