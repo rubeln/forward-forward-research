@@ -13,7 +13,8 @@ dashed = test. A drop from one layer to the next means the layer made the target
 decodable; a flat or rising curve means it did not.
 
 Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../plots/layer_error_fo_basic/<dname>_<oname>.pdf and summary.csv
+Output: ../plots/layer_error_fo_basic/<dname>_<oname>.pdf, collective_{forward_once,adam}.pdf,
+overlay_{forward_once,adam}.pdf and summary.csv
 Datasets / outputs without both checkpoints in trained_models/ are skipped.
 """
 
@@ -27,6 +28,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.lines import Line2D
 
 # The checkpoints were pickled from a script run as __main__, so pickle resolves the classes from
 # this module's globals (predict.py and fig_spectrum.py rely on the same mechanism).
@@ -39,6 +41,15 @@ RIDGE = 1e-3     # probe ridge strength, relative to n_train (features are stand
 # Okabe-Ito palette, as in fig_spectrum.py
 METHODS = (("forward_once", "Forward-Once", "#0072B2"), ("adam", "Adam", "#E69F00"))
 FIG_W = 6.3
+COLLECTIVE_W = 7.0    # one grid per method, every dataset as a panel
+COLLECTIVE_COLS = 3
+# Dataviz categorical slots (light mode) + 6 extra hues. Fourteen series do not clear the palette
+# validator's CVD / normal-vision floors, so each dataset also gets its own marker shape.
+OVERLAY_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948",
+                  "#0f8b8d", "#3d5a9e", "#8a9a1b", "#9b2254", "#8e4fa8", "#b5651d"]
+OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
+# Lower y-limit per method (default: the shared minimum over both methods)
+OVERLAY_YMIN = {"forward_once": 0.1}
 
 
 def setup_style() -> None:
@@ -108,6 +119,91 @@ def layer_profile(model, X_tr, y_tr, X_te, y_te):
     return prof
 
 
+def short_label(lab):
+    return lab.replace("layer ", "L").replace("input", "in").replace("output", "out")
+
+
+def plot_collective(rows) -> None:
+    """One grid per method with a small panel per dataset (train solid, test dashed)."""
+    for mode, name, color in METHODS:
+        mrows = [r for r in rows if r["method"] == mode]
+        if not mrows:
+            continue
+        tags = list(dict.fromkeys(r["dataset"] for r in mrows))
+        nrow = -(-len(tags) // COLLECTIVE_COLS)
+        fig, axes = plt.subplots(nrow, COLLECTIVE_COLS, figsize=(COLLECTIVE_W, 1.9 * nrow + 0.5), squeeze=False)
+        for ax, tag in zip(axes.flat, tags):
+            drows = [r for r in mrows if r["dataset"] == tag]
+            x = np.arange(len(drows))
+            ax.plot(x, [r["train_mse"] for r in drows], color=color, ls="-", marker="o", ms=2.5, label="train")
+            ax.plot(x, [r["test_mse"] for r in drows], color=color, ls="--", marker="s", ms=2.5, label="test")
+            ax.set_yscale("log")
+            ax.set_xticks(x, [short_label(r["layer"]) for r in drows])
+            ax.set_title(tag.replace("_", " "), fontsize=7, pad=2)
+            ax.tick_params(labelsize=6)
+        for ax in axes.flat[len(tags):]:
+            ax.set_visible(False)
+        for ax in axes[:, 0]:
+            ax.set_ylabel("MSE (std. target)", fontsize=7)
+        handles, labels = axes.flat[0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0))
+        fig.suptitle(f"{name}: error over layers, all datasets (linear probe; last point = network output)",
+                     fontsize=9, y=0.995)
+        fig.tight_layout(rect=(0, 0.03, 1, 0.95))
+        path = os.path.join(OUT_DIR, f"collective_{mode}.pdf")
+        fig.savefig(path, bbox_inches="tight")
+        plt.close(fig)
+        print("saved", os.path.normpath(path))
+
+
+def plot_overlay(rows) -> None:
+    """One axis per method with every dataset as a coloured line (train solid, test dashed).
+
+    Each curve is divided by its own value at the input, so all curves start at 1 and only the
+    slope / shape is compared: y = MSE(layer) / MSE(input) on a log axis (below 1 = the layer made
+    the target more linearly decodable than the raw features). Both methods share the y-limits.
+    """
+    curves = {}   # (mode, tag) -> (layer labels, train ratio, test ratio)
+    for mode, _, _ in METHODS:
+        mrows = [r for r in rows if r["method"] == mode]
+        for tag in dict.fromkeys(r["dataset"] for r in mrows):
+            drows = [r for r in mrows if r["dataset"] == tag]
+            tr = np.array([r["train_mse"] for r in drows])
+            te = np.array([r["test_mse"] for r in drows])
+            curves[mode, tag] = ([r["layer"] for r in drows], tr / tr[0], te / te[0])
+    if not curves:
+        return
+    allv = np.concatenate([np.concatenate([v[1], v[2]]) for v in curves.values()])
+    ylim = (allv.min() / 1.3, allv.max() * 1.3)
+    for mode, name, _ in METHODS:
+        tags = [t for m, t in curves if m == mode]
+        if not tags:
+            continue
+        assert len(tags) <= len(OVERLAY_COLORS), "not enough overlay colours"
+        fig, ax = plt.subplots(figsize=(COLLECTIVE_W, 3.6))
+        for color, marker, tag in zip(OVERLAY_COLORS, OVERLAY_MARKERS, tags):
+            labs, tr, te = curves[mode, tag]
+            x = np.arange(len(labs))
+            ax.plot(x, tr, color=color, ls="-", marker=marker, ms=3, label=tag.replace("_", " "))
+            ax.plot(x, te, color=color, ls="--", marker=marker, ms=3)
+        ax.axhline(1.0, color="0.5", lw=0.6, zorder=0)
+        ax.set_yscale("log")
+        ax.set_ylim(OVERLAY_YMIN.get(mode, ylim[0]), ylim[1])
+        ax.set_xticks(x, [short_label(l) for l in labs])
+        ax.set_ylabel("MSE relative to input (input = 1)")
+        ax.set_title(f"{name}: relative error over layers, all datasets (each curve starts at its input error)",
+                     loc="left", fontsize=8, pad=2)
+        handles, labels = ax.get_legend_handles_labels()
+        handles += [Line2D([], [], color="0.3", ls="-"), Line2D([], [], color="0.3", ls="--")]
+        labels += ["train", "test"]
+        ax.legend(handles, labels, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=6.5)
+        fig.tight_layout()
+        path = os.path.join(OUT_DIR, f"overlay_{mode}.pdf")
+        fig.savefig(path, bbox_inches="tight")
+        plt.close(fig)
+        print("saved", os.path.normpath(path))
+
+
 def run(dname, oname, X_all, y_all) -> list:
     """Plot one dataset/output; return one summary row per (method, layer)."""
     tag = f"{dname}_{oname}"
@@ -165,6 +261,8 @@ def main(wanted) -> None:
         w.writeheader()
         w.writerows(rows)
     print("saved", os.path.normpath(path))
+    plot_collective(rows)
+    plot_overlay(rows)
 
 
 if __name__ == "__main__":
