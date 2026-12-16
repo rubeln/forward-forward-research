@@ -1,0 +1,50 @@
+{
+  "project": "ff_residual_goodness_landscape_opt",
+  "dataset": "Auto_MPG",
+  "output": "MPG",
+  "mode": "forward_forward",
+  "architecture": "7(+16 bumps)->64->32->16",
+  "total_flops": 1822510139,
+  "total_matmul_flops": 661841380,
+  "total_elementwise_flops": 1160668759,
+  "flops_train": 1763124900,
+  "flops_checkpoint": 24424300,
+  "flops_freeze": 16697097,
+  "flops_eval": 18263841,
+  "inference_flops_per_sample": 172944,
+  "inference_matmul_flops_per_sample": 153878,
+  "n_params": 5248,
+  "param_bytes": 41984,
+  "optimizer_state_bytes": 83968,
+  "buffer_bytes": 17112,
+  "model_state_bytes": 143064,
+  "serialized_model_bytes": 145164,
+  "data_bytes": 25088,
+  "peak_train_step_bytes": 1499728,
+  "peak_inference_bytes": 24848,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 2700,
+  "batch_size": 32,
+  "wall_time_s": 0.854,
+  "rss_mb": 209.8,
+  "rss_growth_mb": 0.0,
+  "peak_rss_mb": 233.3,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 833486163,
+      "elapsed_s": 0.375
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 1517828903,
+      "elapsed_s": 0.65
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 1804246298,
+      "elapsed_s": 0.842
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "UJIIndoorLoc",
+  "output": "Longitude",
+  "mode": "forward_forward",
+  "architecture": "520(+16 bumps)->64->32->16",
+  "total_flops": 469822346934,
+  "total_matmul_flops": 381385017018,
+  "total_elementwise_flops": 88437329916,
+  "flops_train": 436375875600,
+  "flops_checkpoint": 29109464281,
+  "flops_freeze": 2030562059,
+  "flops_eval": 2306444993,
+  "inference_flops_per_sample": 287738,
+  "inference_matmul_flops_per_sample": 268790,
+  "n_params": 62592,
+  "param_bytes": 500736,
+  "optimizer_state_bytes": 1001472,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 1518936,
+  "serialized_model_bytes": 1520343,
+  "data_bytes": 83097416,
+  "peak_train_step_bytes": 1946352,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 130800,
+  "batch_size": 32,
+  "wall_time_s": 104.294,
+  "rss_mb": 499.9,
+  "rss_growth_mb": 108.9,
+  "peak_rss_mb": 542.7,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 257106640021,
+      "elapsed_s": 68.064
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 399489134443,
+      "elapsed_s": 89.156
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 467515901940,
+      "elapsed_s": 104.04
+    }
+  ]
+}

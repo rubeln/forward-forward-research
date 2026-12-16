@@ -1,0 +1,141 @@
+method,kind,dataset,n_layers,mse_mean,mse_layer1,mse_final,share
+Adam,probe,California_Housing_MedHouseVal,3,0.96902,0.2536,0.19443,0.9236
+Adam,probe,Diabetes_Progress,3,0.98641,0.64399,0.62091,0.9369
+Adam,probe,Energy_Efficiency_Heating_Load,3,0.9849,0.0526,0.00171,0.9482
+Adam,probe,Energy_Efficiency_Cooling_Load,3,0.90389,0.0514,0.00444,0.9478
+Adam,probe,Superconductivity_Critical_Temp,3,0.97972,0.23563,0.08525,0.8319
+Adam,probe,Concrete_Compressive_Strength,3,0.96168,0.11573,0.06299,0.9413
+Adam,probe,Airfoil_Sound_Pressure,3,1.0093,0.19659,0.04674,0.8443
+Adam,probe,Wine_Quality_Quality,3,0.91002,0.58437,0.54627,0.8953
+Adam,probe,Bike_Sharing_Count,3,0.95915,0.36054,0.04526,0.655
+Adam,probe,Auto_MPG_MPG,3,1.15332,0.20463,0.14315,0.9391
+Adam,probe,Appliances_Energy_Appliances,3,0.95651,0.75429,0.57917,0.5359
+Adam,probe,Machine_Tool_Wear_Vb,3,1.18701,0.0322,0.00616,0.9779
+Adam,probe,UJIIndoorLoc_Longitude,3,1.02693,0.02271,0.00595,0.9836
+Adam,probe,UJIIndoorLoc_Latitude,3,1.00605,0.06973,0.00993,0.94
+Forward-Once,probe,California_Housing_MedHouseVal,3,0.96902,0.28229,0.29382,1.0171
+Forward-Once,probe,Diabetes_Progress,3,0.98641,0.62264,0.60642,0.9573
+Forward-Once,probe,Energy_Efficiency_Heating_Load,3,0.9849,0.04921,0.0837,1.0383
+Forward-Once,probe,Energy_Efficiency_Cooling_Load,3,0.90389,0.07565,0.10434,1.0359
+Forward-Once,probe,Superconductivity_Critical_Temp,3,0.97972,0.22809,0.40266,1.3025
+Forward-Once,probe,Concrete_Compressive_Strength,3,0.96168,0.17995,0.35933,1.2978
+Forward-Once,probe,Airfoil_Sound_Pressure,3,1.0093,0.27752,0.51153,1.4701
+Forward-Once,probe,Wine_Quality_Quality,3,0.91002,0.6319,0.60746,0.9192
+Forward-Once,probe,Bike_Sharing_Count,3,0.95915,0.48876,0.45023,0.9243
+Forward-Once,probe,Auto_MPG_MPG,3,1.15332,0.16591,0.27639,1.126
+Forward-Once,probe,Appliances_Energy_Appliances,3,0.95651,0.77958,0.73004,0.7813
+Forward-Once,probe,Machine_Tool_Wear_Vb,3,1.18701,0.06266,0.09219,1.027
+Forward-Once,probe,UJIIndoorLoc_Longitude,3,1.02693,0.15697,0.0397,0.8812
+Forward-Once,probe,UJIIndoorLoc_Latitude,3,1.00605,0.03542,0.02028,0.9846
+DA-FF,probe,Airfoil_Sound_Pressure,3,1.0093,0.33394,0.31408,0.9714
+DA-FF,probe,Appliances_Energy_Appliances,3,0.95651,0.82834,0.8246,0.9716
+DA-FF,probe,Auto_MPG_MPG,3,1.15332,0.23302,0.22558,0.992
+DA-FF,probe,Bike_Sharing_Count,3,0.95915,0.48388,0.47556,0.9828
+DA-FF,probe,California_Housing_MedHouseVal,3,0.96902,0.31212,0.29491,0.9745
+DA-FF,probe,Concrete_Compressive_Strength,3,0.96168,0.19113,0.17813,0.9834
+DA-FF,probe,Diabetes_Progress,3,0.98641,0.58483,0.59834,1.0348
+DA-FF,probe,Energy_Efficiency_Cooling_Load,3,0.90389,0.09503,0.09496,0.9999
+DA-FF,probe,Energy_Efficiency_Heating_Load,3,0.9849,0.07754,0.07575,0.998
+DA-FF,probe,Machine_Tool_Wear_Vb,3,1.18701,0.13559,0.10885,0.9752
+DA-FF,probe,Superconductivity_Critical_Temp,3,0.97972,0.26577,0.24658,0.9738
+DA-FF,probe,UJIIndoorLoc_Latitude,3,1.00605,0.06174,0.04071,0.9782
+DA-FF,probe,UJIIndoorLoc_Longitude,3,1.02693,0.03022,0.01772,0.9876
+DA-FF,probe,Wine_Quality_Quality,3,0.91002,0.61345,0.62276,1.0324
+Adam cascade,cascade,California_Housing_MedHouseVal,3,0.96902,0.20579,0.21397,1.0108
+Adam cascade,cascade,Diabetes_Progress,3,0.98641,0.66164,0.71229,1.1848
+Adam cascade,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.00531,0.00251,0.9971
+Adam cascade,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.01524,0.01107,0.9953
+Adam cascade,cascade,Superconductivity_Critical_Temp,3,0.97972,0.10424,0.08741,0.9811
+Adam cascade,cascade,Concrete_Compressive_Strength,3,0.96168,0.07151,0.05734,0.9843
+Adam cascade,cascade,Airfoil_Sound_Pressure,3,1.0093,0.10069,0.05508,0.9522
+Adam cascade,cascade,Wine_Quality_Quality,3,0.91002,0.5446,0.66808,1.5104
+Adam cascade,cascade,Bike_Sharing_Count,3,0.95915,0.06886,0.05002,0.9793
+Adam cascade,cascade,Auto_MPG_MPG,3,1.15332,0.26853,0.22745,0.9556
+Adam cascade,cascade,Appliances_Energy_Appliances,3,0.95651,0.68007,0.62511,0.8342
+Adam cascade,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.02749,0.02368,0.9967
+Adam cascade,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.00908,0.0099,1.0008
+Adam cascade,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.012,0.0118,0.9998
+FO cascade,cascade,California_Housing_MedHouseVal,3,0.96902,0.21068,0.20332,0.9904
+FO cascade,cascade,Diabetes_Progress,3,0.98641,0.69857,0.87987,2.7017
+FO cascade,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.00449,0.00213,0.9976
+FO cascade,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.01734,0.0097,0.9915
+FO cascade,cascade,Superconductivity_Critical_Temp,3,0.97972,0.09768,0.0902,0.9916
+FO cascade,cascade,Concrete_Compressive_Strength,3,0.96168,0.06707,0.05933,0.9914
+FO cascade,cascade,Airfoil_Sound_Pressure,3,1.0093,0.10051,0.05693,0.9542
+FO cascade,cascade,Wine_Quality_Quality,3,0.91002,0.58336,0.61374,1.1025
+FO cascade,cascade,Bike_Sharing_Count,3,0.95915,0.06817,0.05355,0.9839
+FO cascade,cascade,Auto_MPG_MPG,3,1.15332,0.25042,0.21575,0.963
+FO cascade,cascade,Appliances_Energy_Appliances,3,0.95651,0.64482,0.58882,0.8477
+FO cascade,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.03929,0.03565,0.9968
+FO cascade,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.00868,0.00922,1.0005
+FO cascade,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.01283,0.01455,1.0017
+Res. DA-FF,cascade,Airfoil_Sound_Pressure,3,1.0093,0.32128,0.3147,0.9905
+Res. DA-FF,cascade,Appliances_Energy_Appliances,3,0.95651,0.82804,0.82015,0.9421
+Res. DA-FF,cascade,Auto_MPG_MPG,3,1.15332,0.23675,0.20062,0.9621
+Res. DA-FF,cascade,Bike_Sharing_Count,3,0.95915,0.46176,0.44897,0.9749
+Res. DA-FF,cascade,California_Housing_MedHouseVal,3,0.96902,0.32187,0.31418,0.9883
+Res. DA-FF,cascade,Concrete_Compressive_Strength,3,0.96168,0.18897,0.15041,0.9525
+Res. DA-FF,cascade,Diabetes_Progress,3,0.98641,0.5957,0.61808,1.0608
+Res. DA-FF,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.09183,0.08709,0.9942
+Res. DA-FF,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.07059,0.0631,0.9919
+Res. DA-FF,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.50892,0.34201,0.8025
+Res. DA-FF,cascade,Superconductivity_Critical_Temp,3,0.97972,0.59029,0.53521,0.8761
+Res. DA-FF,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.95496,0.9478,0.8771
+Res. DA-FF,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.93955,0.93231,0.9235
+Res. DA-FF,cascade,Wine_Quality_Quality,3,0.91002,0.62788,0.61238,0.9479
+RGL,cascade,California_Housing_MedHouseVal,3,0.96902,0.23196,0.21687,0.9799
+RGL,cascade,Diabetes_Progress,3,0.98641,0.60587,0.61993,1.0384
+RGL,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.03222,0.00446,0.9717
+RGL,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.06823,0.0329,0.9594
+RGL,cascade,Superconductivity_Critical_Temp,3,0.97972,0.12093,0.09821,0.9742
+RGL,cascade,Concrete_Compressive_Strength,3,0.96168,0.14215,0.0787,0.9281
+RGL,cascade,Airfoil_Sound_Pressure,3,1.0093,0.28824,0.1701,0.8592
+RGL,cascade,Wine_Quality_Quality,3,0.91002,0.61145,0.60985,0.9947
+RGL,cascade,Bike_Sharing_Count,3,0.95915,0.14298,0.05753,0.9052
+RGL,cascade,Auto_MPG_MPG,3,1.15332,0.21415,0.17385,0.9589
+RGL,cascade,Appliances_Energy_Appliances,3,0.95651,0.68873,0.63924,0.844
+RGL,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.02653,0.02556,0.9992
+RGL,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.00538,0.00479,0.9994
+RGL,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.01446,0.01364,0.9992
+RGL opt,cascade,California_Housing_MedHouseVal,3,0.96902,0.23541,0.20736,0.9632
+RGL opt,cascade,Diabetes_Progress,3,0.98641,0.60767,0.65755,1.1517
+RGL opt,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.04876,0.00557,0.9559
+RGL opt,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.07839,0.03904,0.9545
+RGL opt,cascade,Superconductivity_Critical_Temp,3,0.97972,0.12078,0.09891,0.9752
+RGL opt,cascade,Concrete_Compressive_Strength,3,0.96168,0.1524,0.08449,0.9226
+RGL opt,cascade,Airfoil_Sound_Pressure,3,1.0093,0.28696,0.14897,0.8396
+RGL opt,cascade,Wine_Quality_Quality,3,0.91002,0.5994,0.59296,0.9797
+RGL opt,cascade,Bike_Sharing_Count,3,0.95915,0.15014,0.05867,0.8984
+RGL opt,cascade,Auto_MPG_MPG,3,1.15332,0.25491,0.17521,0.9185
+RGL opt,cascade,Appliances_Energy_Appliances,3,0.95651,0.69058,0.6509,0.8702
+RGL opt,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.0983,0.09762,0.9994
+RGL opt,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.00485,0.0044,0.9996
+RGL opt,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.00838,0.00814,0.9998
+FO progr.,cascade,Diabetes_Progress,3,0.98641,0.58175,0.5751,0.9838
+FO progr.,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.0647,0.06433,0.9996
+FO progr.,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.08978,0.08517,0.9944
+FO progr.,cascade,Superconductivity_Critical_Temp,3,0.97972,0.25496,0.25015,0.9934
+FO progr.,cascade,Concrete_Compressive_Strength,3,0.96168,0.18142,0.17237,0.9885
+FO progr.,cascade,Airfoil_Sound_Pressure,3,1.0093,0.39205,0.37878,0.979
+FO progr.,cascade,Wine_Quality_Quality,3,0.91002,0.61415,0.59778,0.9476
+FO progr.,cascade,Bike_Sharing_Count,3,0.95915,0.43847,0.40829,0.9452
+FO progr.,cascade,Auto_MPG_MPG,3,1.15332,0.19108,0.18241,0.9911
+FO progr.,cascade,Appliances_Energy_Appliances,3,0.95651,0.73859,0.71583,0.9054
+FO progr.,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.06294,0.05967,0.9971
+FO progr.,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.01344,0.01298,0.9995
+FO progr.,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.02095,0.02008,0.9991
+FO progr.,cascade,California_Housing_MedHouseVal,3,0.96902,0.27708,0.26658,0.9851
+Adam progr.,cascade,Diabetes_Progress,3,0.98641,0.69726,0.73551,1.1525
+Adam progr.,cascade,Energy_Efficiency_Heating_Load,3,0.9849,0.00267,0.00221,0.9995
+Adam progr.,cascade,Energy_Efficiency_Cooling_Load,3,0.90389,0.01095,0.00555,0.994
+Adam progr.,cascade,Superconductivity_Critical_Temp,3,0.97972,0.13359,0.10055,0.9624
+Adam progr.,cascade,Concrete_Compressive_Strength,3,0.96168,0.07623,0.05951,0.9815
+Adam progr.,cascade,Airfoil_Sound_Pressure,3,1.0093,0.07965,0.04088,0.96
+Adam progr.,cascade,Wine_Quality_Quality,3,0.91002,0.58658,0.58217,0.9865
+Adam progr.,cascade,Bike_Sharing_Count,3,0.95915,0.07577,0.04944,0.9711
+Adam progr.,cascade,Auto_MPG_MPG,3,1.15332,0.14922,0.14523,0.996
+Adam progr.,cascade,Appliances_Energy_Appliances,3,0.95651,0.65772,0.60938,0.8607
+Adam progr.,cascade,Machine_Tool_Wear_Vb,3,1.18701,0.01684,0.01351,0.9972
+Adam progr.,cascade,UJIIndoorLoc_Longitude,3,1.02693,0.10079,0.29324,1.2623
+Adam progr.,cascade,UJIIndoorLoc_Latitude,3,1.00605,0.14728,0.24804,1.1329
+Adam progr.,cascade,California_Housing_MedHouseVal,3,0.96902,0.21883,0.19254,0.9661

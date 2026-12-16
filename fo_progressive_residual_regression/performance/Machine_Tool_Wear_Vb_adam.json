@@ -1,0 +1,1033 @@
+{
+  "project": "fo_progressive_residual_regression",
+  "dataset": "Machine_Tool_Wear",
+  "output": "Vb",
+  "mode": "adam",
+  "architecture": "151\u219264\u219232\u219216\u21921",
+  "total_flops": 121635298400,
+  "total_matmul_flops": 30652108800,
+  "total_elementwise_flops": 90983189600,
+  "flops_train": 105453064800,
+  "flops_eval": 16182233600,
+  "inference_flops_per_sample": 39392,
+  "inference_matmul_flops_per_sample": 39168,
+  "n_params": 19699,
+  "param_bytes": 157592,
+  "optimizer_state_bytes": 315184,
+  "buffer_bytes": 0,
+  "model_state_bytes": 472776,
+  "serialized_model_bytes": 474046,
+  "data_bytes": 2497664,
+  "peak_train_step_bytes": 597251,
+  "peak_inference_bytes": 6568,
+  "epochs_run": 200,
+  "best_epoch": 59,
+  "n_updates": 328800,
+  "batch_size": 1,
+  "wall_time_s": 284.703,
+  "rss_mb": 254.7,
+  "rss_growth_mb": 0.0,
+  "peak_rss_mb": 263.9,
+  "progress": [
+    {
+      "epoch": 1,
+      "cumulative_flops": 608176492,
+      "elapsed_s": 0.668
+    },
+    {
+      "epoch": 2,
+      "cumulative_flops": 1216352984,
+      "elapsed_s": 1.342
+    },
+    {
+      "epoch": 3,
+      "cumulative_flops": 1824529476,
+      "elapsed_s": 1.993
+    },
+    {
+      "epoch": 4,
+      "cumulative_flops": 2432705968,
+      "elapsed_s": 2.646
+    },
+    {
+      "epoch": 5,
+      "cumulative_flops": 3040882460,
+      "elapsed_s": 3.32
+    },
+    {
+      "epoch": 6,
+      "cumulative_flops": 3649058952,
+      "elapsed_s": 3.998
+    },
+    {
+      "epoch": 7,
+      "cumulative_flops": 4257235444,
+      "elapsed_s": 4.645
+    },
+    {
+      "epoch": 8,
+      "cumulative_flops": 4865411936,
+      "elapsed_s": 5.286
+    },
+    {
+      "epoch": 9,
+      "cumulative_flops": 5473588428,
+      "elapsed_s": 5.938
+    },
+    {
+      "epoch": 10,
+      "cumulative_flops": 6081764920,
+      "elapsed_s": 6.608
+    },
+    {
+      "epoch": 11,
+      "cumulative_flops": 6689941412,
+      "elapsed_s": 7.281
+    },
+    {
+      "epoch": 12,
+      "cumulative_flops": 7298117904,
+      "elapsed_s": 7.958
+    },
+    {
+      "epoch": 13,
+      "cumulative_flops": 7906294396,
+      "elapsed_s": 8.65
+    },
+    {
+      "epoch": 14,
+      "cumulative_flops": 8514470888,
+      "elapsed_s": 9.353
+    },
+    {
+      "epoch": 15,
+      "cumulative_flops": 9122647380,
+      "elapsed_s": 10.068
+    },
+    {
+      "epoch": 16,
+      "cumulative_flops": 9730823872,
+      "elapsed_s": 10.758
+    },
+    {
+      "epoch": 17,
+      "cumulative_flops": 10339000364,
+      "elapsed_s": 11.472
+    },
+    {
+      "epoch": 18,
+      "cumulative_flops": 10947176856,
+      "elapsed_s": 12.186
+    },
+    {
+      "epoch": 19,
+      "cumulative_flops": 11555353348,
+      "elapsed_s": 12.898
+    },
+    {
+      "epoch": 20,
+      "cumulative_flops": 12163529840,
+      "elapsed_s": 13.702
+    },
+    {
+      "epoch": 21,
+      "cumulative_flops": 12771706332,
+      "elapsed_s": 14.524
+    },
+    {
+      "epoch": 22,
+      "cumulative_flops": 13379882824,
+      "elapsed_s": 15.318
+    },
+    {
+      "epoch": 23,
+      "cumulative_flops": 13988059316,
+      "elapsed_s": 16.128
+    },
+    {
+      "epoch": 24,
+      "cumulative_flops": 14596235808,
+      "elapsed_s": 16.962
+    },
+    {
+      "epoch": 25,
+      "cumulative_flops": 15204412300,
+      "elapsed_s": 17.801
+    },
+    {
+      "epoch": 26,
+      "cumulative_flops": 15812588792,
+      "elapsed_s": 18.694
+    },
+    {
+      "epoch": 27,
+      "cumulative_flops": 16420765284,
+      "elapsed_s": 19.572
+    },
+    {
+      "epoch": 28,
+      "cumulative_flops": 17028941776,
+      "elapsed_s": 20.458
+    },
+    {
+      "epoch": 29,
+      "cumulative_flops": 17637118268,
+      "elapsed_s": 21.375
+    },
+    {
+      "epoch": 30,
+      "cumulative_flops": 18245294760,
+      "elapsed_s": 22.324
+    },
+    {
+      "epoch": 31,
+      "cumulative_flops": 18853471252,
+      "elapsed_s": 23.268
+    },
+    {
+      "epoch": 32,
+      "cumulative_flops": 19461647744,
+      "elapsed_s": 24.243
+    },
+    {
+      "epoch": 33,
+      "cumulative_flops": 20069824236,
+      "elapsed_s": 25.171
+    },
+    {
+      "epoch": 34,
+      "cumulative_flops": 20678000728,
+      "elapsed_s": 26.081
+    },
+    {
+      "epoch": 35,
+      "cumulative_flops": 21286177220,
+      "elapsed_s": 27.014
+    },
+    {
+      "epoch": 36,
+      "cumulative_flops": 21894353712,
+      "elapsed_s": 28.055
+    },
+    {
+      "epoch": 37,
+      "cumulative_flops": 22502530204,
+      "elapsed_s": 29.117
+    },
+    {
+      "epoch": 38,
+      "cumulative_flops": 23110706696,
+      "elapsed_s": 30.214
+    },
+    {
+      "epoch": 39,
+      "cumulative_flops": 23718883188,
+      "elapsed_s": 31.285
+    },
+    {
+      "epoch": 40,
+      "cumulative_flops": 24327059680,
+      "elapsed_s": 32.332
+    },
+    {
+      "epoch": 41,
+      "cumulative_flops": 24935236172,
+      "elapsed_s": 33.379
+    },
+    {
+      "epoch": 42,
+      "cumulative_flops": 25543412664,
+      "elapsed_s": 34.438
+    },
+    {
+      "epoch": 43,
+      "cumulative_flops": 26151589156,
+      "elapsed_s": 35.531
+    },
+    {
+      "epoch": 44,
+      "cumulative_flops": 26759765648,
+      "elapsed_s": 36.653
+    },
+    {
+      "epoch": 45,
+      "cumulative_flops": 27367942140,
+      "elapsed_s": 37.751
+    },
+    {
+      "epoch": 46,
+      "cumulative_flops": 27976118632,
+      "elapsed_s": 38.843
+    },
+    {
+      "epoch": 47,
+      "cumulative_flops": 28584295124,
+      "elapsed_s": 39.918
+    },
+    {
+      "epoch": 48,
+      "cumulative_flops": 29192471616,
+      "elapsed_s": 40.962
+    },
+    {
+      "epoch": 49,
+      "cumulative_flops": 29800648108,
+      "elapsed_s": 41.975
+    },
+    {
+      "epoch": 50,
+      "cumulative_flops": 30408824600,
+      "elapsed_s": 43.026
+    },
+    {
+      "epoch": 51,
+      "cumulative_flops": 31017001092,
+      "elapsed_s": 44.093
+    },
+    {
+      "epoch": 52,
+      "cumulative_flops": 31625177584,
+      "elapsed_s": 45.112
+    },
+    {
+      "epoch": 53,
+      "cumulative_flops": 32233354076,
+      "elapsed_s": 46.199
+    },
+    {
+      "epoch": 54,
+      "cumulative_flops": 32841530568,
+      "elapsed_s": 47.268
+    },
+    {
+      "epoch": 55,
+      "cumulative_flops": 33449707060,
+      "elapsed_s": 48.312
+    },
+    {
+      "epoch": 56,
+      "cumulative_flops": 34057883552,
+      "elapsed_s": 49.373
+    },
+    {
+      "epoch": 57,
+      "cumulative_flops": 34666060044,
+      "elapsed_s": 50.433
+    },
+    {
+      "epoch": 58,
+      "cumulative_flops": 35274236536,
+      "elapsed_s": 51.503
+    },
+    {
+      "epoch": 59,
+      "cumulative_flops": 35882413028,
+      "elapsed_s": 52.555
+    },
+    {
+      "epoch": 60,
+      "cumulative_flops": 36490589520,
+      "elapsed_s": 53.642
+    },
+    {
+      "epoch": 61,
+      "cumulative_flops": 37098766012,
+      "elapsed_s": 54.705
+    },
+    {
+      "epoch": 62,
+      "cumulative_flops": 37706942504,
+      "elapsed_s": 55.759
+    },
+    {
+      "epoch": 63,
+      "cumulative_flops": 38315118996,
+      "elapsed_s": 56.831
+    },
+    {
+      "epoch": 64,
+      "cumulative_flops": 38923295488,
+      "elapsed_s": 57.892
+    },
+    {
+      "epoch": 65,
+      "cumulative_flops": 39531471980,
+      "elapsed_s": 58.991
+    },
+    {
+      "epoch": 66,
+      "cumulative_flops": 40139648472,
+      "elapsed_s": 60.12
+    },
+    {
+      "epoch": 67,
+      "cumulative_flops": 40747824964,
+      "elapsed_s": 61.254
+    },
+    {
+      "epoch": 68,
+      "cumulative_flops": 41356001456,
+      "elapsed_s": 62.394
+    },
+    {
+      "epoch": 69,
+      "cumulative_flops": 41964177948,
+      "elapsed_s": 63.56
+    },
+    {
+      "epoch": 70,
+      "cumulative_flops": 42572354440,
+      "elapsed_s": 64.653
+    },
+    {
+      "epoch": 71,
+      "cumulative_flops": 43180530932,
+      "elapsed_s": 65.692
+    },
+    {
+      "epoch": 72,
+      "cumulative_flops": 43788707424,
+      "elapsed_s": 66.734
+    },
+    {
+      "epoch": 73,
+      "cumulative_flops": 44396883916,
+      "elapsed_s": 67.756
+    },
+    {
+      "epoch": 74,
+      "cumulative_flops": 45005060408,
+      "elapsed_s": 68.796
+    },
+    {
+      "epoch": 75,
+      "cumulative_flops": 45613236900,
+      "elapsed_s": 69.806
+    },
+    {
+      "epoch": 76,
+      "cumulative_flops": 46221413392,
+      "elapsed_s": 70.801
+    },
+    {
+      "epoch": 77,
+      "cumulative_flops": 46829589884,
+      "elapsed_s": 71.869
+    },
+    {
+      "epoch": 78,
+      "cumulative_flops": 47437766376,
+      "elapsed_s": 73.051
+    },
+    {
+      "epoch": 79,
+      "cumulative_flops": 48045942868,
+      "elapsed_s": 74.253
+    },
+    {
+      "epoch": 80,
+      "cumulative_flops": 48654119360,
+      "elapsed_s": 75.471
+    },
+    {
+      "epoch": 81,
+      "cumulative_flops": 49262295852,
+      "elapsed_s": 76.693
+    },
+    {
+      "epoch": 82,
+      "cumulative_flops": 49870472344,
+      "elapsed_s": 77.945
+    },
+    {
+      "epoch": 83,
+      "cumulative_flops": 50478648836,
+      "elapsed_s": 79.246
+    },
+    {
+      "epoch": 84,
+      "cumulative_flops": 51086825328,
+      "elapsed_s": 80.554
+    },
+    {
+      "epoch": 85,
+      "cumulative_flops": 51695001820,
+      "elapsed_s": 81.852
+    },
+    {
+      "epoch": 86,
+      "cumulative_flops": 52303178312,
+      "elapsed_s": 83.1
+    },
+    {
+      "epoch": 87,
+      "cumulative_flops": 52911354804,
+      "elapsed_s": 84.377
+    },
+    {
+      "epoch": 88,
+      "cumulative_flops": 53519531296,
+      "elapsed_s": 85.698
+    },
+    {
+      "epoch": 89,
+      "cumulative_flops": 54127707788,
+      "elapsed_s": 87.031
+    },
+    {
+      "epoch": 90,
+      "cumulative_flops": 54735884280,
+      "elapsed_s": 88.366
+    },
+    {
+      "epoch": 91,
+      "cumulative_flops": 55344060772,
+      "elapsed_s": 89.702
+    },
+    {
+      "epoch": 92,
+      "cumulative_flops": 55952237264,
+      "elapsed_s": 91.062
+    },
+    {
+      "epoch": 93,
+      "cumulative_flops": 56560413756,
+      "elapsed_s": 92.423
+    },
+    {
+      "epoch": 94,
+      "cumulative_flops": 57168590248,
+      "elapsed_s": 93.825
+    },
+    {
+      "epoch": 95,
+      "cumulative_flops": 57776766740,
+      "elapsed_s": 95.281
+    },
+    {
+      "epoch": 96,
+      "cumulative_flops": 58384943232,
+      "elapsed_s": 96.728
+    },
+    {
+      "epoch": 97,
+      "cumulative_flops": 58993119724,
+      "elapsed_s": 98.135
+    },
+    {
+      "epoch": 98,
+      "cumulative_flops": 59601296216,
+      "elapsed_s": 99.539
+    },
+    {
+      "epoch": 99,
+      "cumulative_flops": 60209472708,
+      "elapsed_s": 100.946
+    },
+    {
+      "epoch": 100,
+      "cumulative_flops": 60817649200,
+      "elapsed_s": 102.391
+    },
+    {
+      "epoch": 101,
+      "cumulative_flops": 61425825692,
+      "elapsed_s": 103.892
+    },
+    {
+      "epoch": 102,
+      "cumulative_flops": 62034002184,
+      "elapsed_s": 105.434
+    },
+    {
+      "epoch": 103,
+      "cumulative_flops": 62642178676,
+      "elapsed_s": 106.968
+    },
+    {
+      "epoch": 104,
+      "cumulative_flops": 63250355168,
+      "elapsed_s": 108.486
+    },
+    {
+      "epoch": 105,
+      "cumulative_flops": 63858531660,
+      "elapsed_s": 110.061
+    },
+    {
+      "epoch": 106,
+      "cumulative_flops": 64466708152,
+      "elapsed_s": 111.671
+    },
+    {
+      "epoch": 107,
+      "cumulative_flops": 65074884644,
+      "elapsed_s": 113.289
+    },
+    {
+      "epoch": 108,
+      "cumulative_flops": 65683061136,
+      "elapsed_s": 114.936
+    },
+    {
+      "epoch": 109,
+      "cumulative_flops": 66291237628,
+      "elapsed_s": 116.589
+    },
+    {
+      "epoch": 110,
+      "cumulative_flops": 66899414120,
+      "elapsed_s": 118.22
+    },
+    {
+      "epoch": 111,
+      "cumulative_flops": 67507590612,
+      "elapsed_s": 119.896
+    },
+    {
+      "epoch": 112,
+      "cumulative_flops": 68115767104,
+      "elapsed_s": 121.585
+    },
+    {
+      "epoch": 113,
+      "cumulative_flops": 68723943596,
+      "elapsed_s": 123.272
+    },
+    {
+      "epoch": 114,
+      "cumulative_flops": 69332120088,
+      "elapsed_s": 124.969
+    },
+    {
+      "epoch": 115,
+      "cumulative_flops": 69940296580,
+      "elapsed_s": 126.679
+    },
+    {
+      "epoch": 116,
+      "cumulative_flops": 70548473072,
+      "elapsed_s": 128.428
+    },
+    {
+      "epoch": 117,
+      "cumulative_flops": 71156649564,
+      "elapsed_s": 130.248
+    },
+    {
+      "epoch": 118,
+      "cumulative_flops": 71764826056,
+      "elapsed_s": 132.033
+    },
+    {
+      "epoch": 119,
+      "cumulative_flops": 72373002548,
+      "elapsed_s": 133.802
+    },
+    {
+      "epoch": 120,
+      "cumulative_flops": 72981179040,
+      "elapsed_s": 135.597
+    },
+    {
+      "epoch": 121,
+      "cumulative_flops": 73589355532,
+      "elapsed_s": 137.423
+    },
+    {
+      "epoch": 122,
+      "cumulative_flops": 74197532024,
+      "elapsed_s": 139.259
+    },
+    {
+      "epoch": 123,
+      "cumulative_flops": 74805708516,
+      "elapsed_s": 141.107
+    },
+    {
+      "epoch": 124,
+      "cumulative_flops": 75413885008,
+      "elapsed_s": 142.937
+    },
+    {
+      "epoch": 125,
+      "cumulative_flops": 76022061500,
+      "elapsed_s": 144.727
+    },
+    {
+      "epoch": 126,
+      "cumulative_flops": 76630237992,
+      "elapsed_s": 146.509
+    },
+    {
+      "epoch": 127,
+      "cumulative_flops": 77238414484,
+      "elapsed_s": 148.283
+    },
+    {
+      "epoch": 128,
+      "cumulative_flops": 77846590976,
+      "elapsed_s": 150.037
+    },
+    {
+      "epoch": 129,
+      "cumulative_flops": 78454767468,
+      "elapsed_s": 151.776
+    },
+    {
+      "epoch": 130,
+      "cumulative_flops": 79062943960,
+      "elapsed_s": 153.512
+    },
+    {
+      "epoch": 131,
+      "cumulative_flops": 79671120452,
+      "elapsed_s": 155.25
+    },
+    {
+      "epoch": 132,
+      "cumulative_flops": 80279296944,
+      "elapsed_s": 157.057
+    },
+    {
+      "epoch": 133,
+      "cumulative_flops": 80887473436,
+      "elapsed_s": 158.845
+    },
+    {
+      "epoch": 134,
+      "cumulative_flops": 81495649928,
+      "elapsed_s": 160.629
+    },
+    {
+      "epoch": 135,
+      "cumulative_flops": 82103826420,
+      "elapsed_s": 162.405
+    },
+    {
+      "epoch": 136,
+      "cumulative_flops": 82712002912,
+      "elapsed_s": 164.139
+    },
+    {
+      "epoch": 137,
+      "cumulative_flops": 83320179404,
+      "elapsed_s": 165.87
+    },
+    {
+      "epoch": 138,
+      "cumulative_flops": 83928355896,
+      "elapsed_s": 167.614
+    },
+    {
+      "epoch": 139,
+      "cumulative_flops": 84536532388,
+      "elapsed_s": 169.393
+    },
+    {
+      "epoch": 140,
+      "cumulative_flops": 85144708880,
+      "elapsed_s": 171.196
+    },
+    {
+      "epoch": 141,
+      "cumulative_flops": 85752885372,
+      "elapsed_s": 173.007
+    },
+    {
+      "epoch": 142,
+      "cumulative_flops": 86361061864,
+      "elapsed_s": 174.833
+    },
+    {
+      "epoch": 143,
+      "cumulative_flops": 86969238356,
+      "elapsed_s": 176.662
+    },
+    {
+      "epoch": 144,
+      "cumulative_flops": 87577414848,
+      "elapsed_s": 178.494
+    },
+    {
+      "epoch": 145,
+      "cumulative_flops": 88185591340,
+      "elapsed_s": 180.309
+    },
+    {
+      "epoch": 146,
+      "cumulative_flops": 88793767832,
+      "elapsed_s": 182.121
+    },
+    {
+      "epoch": 147,
+      "cumulative_flops": 89401944324,
+      "elapsed_s": 183.898
+    },
+    {
+      "epoch": 148,
+      "cumulative_flops": 90010120816,
+      "elapsed_s": 185.727
+    },
+    {
+      "epoch": 149,
+      "cumulative_flops": 90618297308,
+      "elapsed_s": 187.599
+    },
+    {
+      "epoch": 150,
+      "cumulative_flops": 91226473800,
+      "elapsed_s": 189.514
+    },
+    {
+      "epoch": 151,
+      "cumulative_flops": 91834650292,
+      "elapsed_s": 191.454
+    },
+    {
+      "epoch": 152,
+      "cumulative_flops": 92442826784,
+      "elapsed_s": 193.373
+    },
+    {
+      "epoch": 153,
+      "cumulative_flops": 93051003276,
+      "elapsed_s": 195.291
+    },
+    {
+      "epoch": 154,
+      "cumulative_flops": 93659179768,
+      "elapsed_s": 197.186
+    },
+    {
+      "epoch": 155,
+      "cumulative_flops": 94267356260,
+      "elapsed_s": 199.096
+    },
+    {
+      "epoch": 156,
+      "cumulative_flops": 94875532752,
+      "elapsed_s": 201.003
+    },
+    {
+      "epoch": 157,
+      "cumulative_flops": 95483709244,
+      "elapsed_s": 202.918
+    },
+    {
+      "epoch": 158,
+      "cumulative_flops": 96091885736,
+      "elapsed_s": 204.828
+    },
+    {
+      "epoch": 159,
+      "cumulative_flops": 96700062228,
+      "elapsed_s": 206.73
+    },
+    {
+      "epoch": 160,
+      "cumulative_flops": 97308238720,
+      "elapsed_s": 208.624
+    },
+    {
+      "epoch": 161,
+      "cumulative_flops": 97916415212,
+      "elapsed_s": 210.544
+    },
+    {
+      "epoch": 162,
+      "cumulative_flops": 98524591704,
+      "elapsed_s": 212.481
+    },
+    {
+      "epoch": 163,
+      "cumulative_flops": 99132768196,
+      "elapsed_s": 214.379
+    },
+    {
+      "epoch": 164,
+      "cumulative_flops": 99740944688,
+      "elapsed_s": 216.274
+    },
+    {
+      "epoch": 165,
+      "cumulative_flops": 100349121180,
+      "elapsed_s": 218.146
+    },
+    {
+      "epoch": 166,
+      "cumulative_flops": 100957297672,
+      "elapsed_s": 220.034
+    },
+    {
+      "epoch": 167,
+      "cumulative_flops": 101565474164,
+      "elapsed_s": 221.897
+    },
+    {
+      "epoch": 168,
+      "cumulative_flops": 102173650656,
+      "elapsed_s": 223.751
+    },
+    {
+      "epoch": 169,
+      "cumulative_flops": 102781827148,
+      "elapsed_s": 225.604
+    },
+    {
+      "epoch": 170,
+      "cumulative_flops": 103390003640,
+      "elapsed_s": 227.486
+    },
+    {
+      "epoch": 171,
+      "cumulative_flops": 103998180132,
+      "elapsed_s": 229.428
+    },
+    {
+      "epoch": 172,
+      "cumulative_flops": 104606356624,
+      "elapsed_s": 231.363
+    },
+    {
+      "epoch": 173,
+      "cumulative_flops": 105214533116,
+      "elapsed_s": 233.267
+    },
+    {
+      "epoch": 174,
+      "cumulative_flops": 105822709608,
+      "elapsed_s": 235.197
+    },
+    {
+      "epoch": 175,
+      "cumulative_flops": 106430886100,
+      "elapsed_s": 237.067
+    },
+    {
+      "epoch": 176,
+      "cumulative_flops": 107039062592,
+      "elapsed_s": 238.935
+    },
+    {
+      "epoch": 177,
+      "cumulative_flops": 107647239084,
+      "elapsed_s": 240.802
+    },
+    {
+      "epoch": 178,
+      "cumulative_flops": 108255415576,
+      "elapsed_s": 242.697
+    },
+    {
+      "epoch": 179,
+      "cumulative_flops": 108863592068,
+      "elapsed_s": 244.591
+    },
+    {
+      "epoch": 180,
+      "cumulative_flops": 109471768560,
+      "elapsed_s": 246.492
+    },
+    {
+      "epoch": 181,
+      "cumulative_flops": 110079945052,
+      "elapsed_s": 248.399
+    },
+    {
+      "epoch": 182,
+      "cumulative_flops": 110688121544,
+      "elapsed_s": 250.321
+    },
+    {
+      "epoch": 183,
+      "cumulative_flops": 111296298036,
+      "elapsed_s": 252.237
+    },
+    {
+      "epoch": 184,
+      "cumulative_flops": 111904474528,
+      "elapsed_s": 254.143
+    },
+    {
+      "epoch": 185,
+      "cumulative_flops": 112512651020,
+      "elapsed_s": 256.042
+    },
+    {
+      "epoch": 186,
+      "cumulative_flops": 113120827512,
+      "elapsed_s": 257.948
+    },
+    {
+      "epoch": 187,
+      "cumulative_flops": 113729004004,
+      "elapsed_s": 259.891
+    },
+    {
+      "epoch": 188,
+      "cumulative_flops": 114337180496,
+      "elapsed_s": 261.8
+    },
+    {
+      "epoch": 189,
+      "cumulative_flops": 114945356988,
+      "elapsed_s": 263.7
+    },
+    {
+      "epoch": 190,
+      "cumulative_flops": 115553533480,
+      "elapsed_s": 265.604
+    },
+    {
+      "epoch": 191,
+      "cumulative_flops": 116161709972,
+      "elapsed_s": 267.505
+    },
+    {
+      "epoch": 192,
+      "cumulative_flops": 116769886464,
+      "elapsed_s": 269.407
+    },
+    {
+      "epoch": 193,
+      "cumulative_flops": 117378062956,
+      "elapsed_s": 271.316
+    },
+    {
+      "epoch": 194,
+      "cumulative_flops": 117986239448,
+      "elapsed_s": 273.221
+    },
+    {
+      "epoch": 195,
+      "cumulative_flops": 118594415940,
+      "elapsed_s": 275.127
+    },
+    {
+      "epoch": 196,
+      "cumulative_flops": 119202592432,
+      "elapsed_s": 277.028
+    },
+    {
+      "epoch": 197,
+      "cumulative_flops": 119810768924,
+      "elapsed_s": 278.944
+    },
+    {
+      "epoch": 198,
+      "cumulative_flops": 120418945416,
+      "elapsed_s": 280.859
+    },
+    {
+      "epoch": 199,
+      "cumulative_flops": 121027121908,
+      "elapsed_s": 282.776
+    },
+    {
+      "epoch": 200,
+      "cumulative_flops": 121635298400,
+      "elapsed_s": 284.702
+    }
+  ]
+}
