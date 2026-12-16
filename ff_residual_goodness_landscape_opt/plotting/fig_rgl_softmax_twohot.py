@@ -35,14 +35,14 @@ def main():
     g = layer.grid
     varpi = layer.two_hot(np.array([y]))[0]
 
-    stages = [("init", "after initialisation"), ("epoch1", "after epoch 1"),
+    stages = [("init", "after initialization"), ("epoch1", "after epoch 1"),
               ("final", f"after training ($E={CFG['epochs']}$)")]
     fig, axes = plt.subplots(4, 1, figsize=(FIG_W, 6.6), sharex=True, sharey=True)
     width = 0.8 * (g[1] - g[0])
 
     ax = axes[0]
     ax.bar(g, varpi, width=width, color=SKY, edgecolor=BLUE, linewidth=0.4)
-    ax.axvline(y, color="k", ls="--", lw=1.0, label=r"target $r$")
+    ax.axvline(y, color="k", ls="--", lw=1.0, label=r"residual target $t^{(l)}$")
     ax.set_ylabel(r"$\varpi^{(l)}_m$")
     ax.set_title("(a) two-hot target", loc="left", fontsize=9, pad=2)
     ax.legend(loc="upper right", frameon=False)
@@ -58,24 +58,25 @@ def main():
         out_rows.append((label, mean, float(p.max())))
         ax.bar(g, p, width=width, color=ORANGE, edgecolor=VERMILION, linewidth=0.4)
         ax.axvline(y, color="k", ls="--", lw=1.0)
-        ax.axvline(mean, color=GREEN, ls="-", lw=1.4, label=r"readout $\sum_m p^{(l)}_m v^{(l)}_m$")
-        ax.set_ylabel(r"$p^{(l)}_m(x)$")
+        ax.axvline(mean, color=GREEN, ls="-", lw=1.4,
+                   label=r"local prediction $r^{(l)}$ (mean of $v^{(l)}_m$ under $p^{(l)}_m$)")
+        ax.set_ylabel(r"$p^{(l)}_m(\mathbf{x})$")
         ax.set_title(f"({letter}) {label}", loc="left", fontsize=9, pad=2)
         if key == "init":
             ax.legend(loc="upper right", frameon=False)
-    axes[-1].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
+    axes[-1].set_xlabel(r"grid value $v^{(l)}_m$ (standardized residual)")
     ymax = max(varpi.max(), max(r[2] for r in out_rows)) * 1.1
     axes[0].set_ylim(0, ymax)
     fig.tight_layout()
     path = save(fig, "fig_rgl_softmax_twohot.pdf")
 
-    print(f"dataset={TAG}  layer={LEVEL + 1}  val sample index={i}  target r={y:+.4f}")
+    print(f"dataset={TAG}  layer={LEVEL + 1}  val sample index={i}  residual target t={y:+.4f}")
     print(f"config: M={CFG['n_grid']} chi={CFG['sharpness']} E={CFG['epochs']} lr={CFG['lr']} "
           f"(cosine) batch={CFG['batch']} wd={CFG['weight_decay']} hidden={CFG['hidden']} "
           f"bumps={CFG['n_bumps']} E_val={CFG['eval_every']}")
     print(f"grid range [{g[0]:+.3f}, {g[-1]:+.3f}], two-hot mass at v={g[varpi > 0]} = {varpi[varpi > 0]}")
     for label, mean, pmax in out_rows:
-        print(f"  {label:<40s} readout={mean:+.4f}  |readout-r|={abs(mean - y):.4f}  max p={pmax:.3f}")
+        print(f"  {label:<40s} r={mean:+.4f}  |r-t|={abs(mean - y):.4f}  max p={pmax:.3f}")
     print("saved", path)
 
 

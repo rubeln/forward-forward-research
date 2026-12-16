@@ -7,9 +7,14 @@ MSE (standardised target) of the cascade truncated after layer l, via ``depth_pr
 is the constant-zero prediction (the training mean), i.e. the MSE before any layer contributed.
 The layer count the checkpoint uses at inference (chosen on the validation split) is marked.
 
-Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>.pdf, collective_<mode>.pdf, overlay_<mode>.pdf and summary.csv
+Usage (from this folder):  ../../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
+Output: ../../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>.pdf, collective_<mode>.pdf,
+overlay_<mode>.pdf and summary.csv (the project directory is put on sys.path and the checkpoints are read
+from its trained_models/, so the working directory does not matter).
 Datasets / outputs without a checkpoint in trained_models/ are skipped.
+
+Notation follows the thesis symbol list: y-hat^(k) is the cascade truncated after layer k, k* the selected
+number of active layers, D_fit / D_val the fit and validation set.
 """
 
 import argparse
@@ -25,18 +30,22 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
+# common.py puts the project directory on sys.path (generate_data, model) and shares the figure style
+from common import BLUE, FIG_W, GREEN, ORANGE, PROJECT, setup_style
 from generate_data import DATASETS, SEED, iter_outputs, split_and_scale
 import model as _model  # noqa: F401  - required so pickle can resolve the model class
 
-MODELS_DIR = "trained_models"
+MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_forward"
 VAL_FRACTION = 0.125     # of the training portion, as in generate_data.py
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_ff_residual_goodness_landscape")
-# Okabe-Ito palette, as in the other thesis figures
-BLUE, GREEN, ORANGE = "#0072B2", "#009E73", "#E69F00"
-SPLITS = (("fit", BLUE, "-", "o"), ("val", GREEN, ":", "^"), ("test", ORANGE, "--", "s"))
-FIG_W = 6.3
+OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", f"layer_error_{os.path.basename(PROJECT)}")
+# (split, colour, linestyle, marker, legend label); the last is the thesis name of the set
+SPLITS = (("fit", BLUE, "-", "o", r"fit $\mathcal{D}_{\mathrm{fit}}$"),
+          ("val", GREEN, ":", "^", r"validation $\mathcal{D}_{\mathrm{val}}$"),
+          ("test", ORANGE, "--", "s", "test"))
 TITLE = "Residual Goodness Landscape FF regressor"
+XLABEL = r"layers $k$ in the cascade ($k=0$: training mean)"
+YLABEL = r"MSE of $\hat{y}^{(k)}$ (standardized target)"
 COLLECTIVE_W = 7.0    # one grid for all datasets, and one overlay axis
 COLLECTIVE_COLS = 3
 # Dataviz categorical slots (light mode) + 6 extra hues. Fourteen series do not clear the palette
@@ -44,17 +53,6 @@ COLLECTIVE_COLS = 3
 OVERLAY_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948",
                   "#0f8b8d", "#3d5a9e", "#8a9a1b", "#9b2254", "#8e4fa8", "#b5651d"]
 OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
-
-
-def setup_style() -> None:
-    plt.rcParams.update({
-        "font.family": "serif", "mathtext.fontset": "cm",
-        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
-        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
-        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
-    })
 
 
 def load_checkpoint(tag: str):
@@ -92,17 +90,17 @@ def run(dname, oname, X_all, y_all) -> list:
     fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
     x = np.arange(n_layers + 1)
     rows = []
-    for name, color, ls, marker in SPLITS:
+    for name, color, ls, marker, label in SPLITS:
         X, y = splits[name]
         mse = np.concatenate(([float(np.mean(y ** 2))], net.depth_profile(X, y)))
-        ax.plot(x, mse, color=color, ls=ls, marker=marker, ms=3, label=name)
+        ax.plot(x, mse, color=color, ls=ls, marker=marker, ms=3, label=label)
         for layer, v in enumerate(mse):
             rows.append(dict(method=MODE, dataset=tag, split=name, layer=layer, mse=round(float(v), 5)))
         print(f"[{name:>4}] MSE per layer 0..{n_layers}: " + "  ".join(f"{v:.4f}" for v in mse))
-    ax.axvline(active, color="0.4", ls="-.", lw=0.8, label="selected depth")
+    ax.axvline(active, color="0.4", ls="-.", lw=0.8, label=r"selected depth $k^{\ast}$")
     ax.set_yscale("log")
-    ax.set_xlabel("layers in the cascade (0 = training mean)")
-    ax.set_ylabel("MSE (standardised target)")
+    ax.set_xlabel(XLABEL)
+    ax.set_ylabel(YLABEL)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax.set_title(f"{tag.replace('_', ' ')}: error over layers", loc="left", fontsize=9, pad=2)
     ax.legend(frameon=False, loc="lower left")
@@ -121,15 +119,15 @@ def plot_overview(rows) -> None:
     curve starts at 1 and only the slope / shape is compared (fit solid, test dashed)."""
     tags = list(dict.fromkeys(r["dataset"] for r in rows))
     series = {(tag, name): np.array([r["mse"] for r in rows if r["dataset"] == tag and r["split"] == name])
-              for tag in tags for name, _, _, _ in SPLITS}
+              for tag in tags for name, *_ in SPLITS}
     x = np.arange(len(series[tags[0], "fit"]))
     os.makedirs(OUT_DIR, exist_ok=True)
 
     nrow = -(-len(tags) // COLLECTIVE_COLS)
     fig, axes = plt.subplots(nrow, COLLECTIVE_COLS, figsize=(COLLECTIVE_W, 1.9 * nrow + 0.5), squeeze=False)
     for ax, tag in zip(axes.flat, tags):
-        for name, color, ls, marker in SPLITS:
-            ax.plot(x, series[tag, name], color=color, ls=ls, marker=marker, ms=2.5, label=name)
+        for name, color, ls, marker, label in SPLITS:
+            ax.plot(x, series[tag, name], color=color, ls=ls, marker=marker, ms=2.5, label=label)
         ax.set_yscale("log")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
         ax.set_title(tag.replace("_", " "), fontsize=7, pad=2)
@@ -137,10 +135,13 @@ def plot_overview(rows) -> None:
     for ax in axes.flat[len(tags):]:
         ax.set_visible(False)
     for ax in axes[:, 0]:
-        ax.set_ylabel("MSE (std. target)", fontsize=7)
+        ax.set_ylabel(r"MSE of $\hat{y}^{(k)}$ (standardized)", fontsize=7)
+    for idx, ax in enumerate(axes.flat[:len(tags)]):
+        if idx + COLLECTIVE_COLS >= len(tags):      # lowest visible panel of its column
+            ax.set_xlabel(r"layers $k$", fontsize=7)
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0))
-    fig.suptitle(f"{TITLE}: error over layers, all datasets (layer 0 = training mean)", fontsize=9, y=0.995)
+    fig.suptitle(f"{TITLE}: error over layers, all datasets ($k=0$: training mean)", fontsize=9, y=0.995)
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
     path = os.path.join(OUT_DIR, f"collective_{MODE}.pdf")
     fig.savefig(path, bbox_inches="tight")
@@ -159,8 +160,8 @@ def plot_overview(rows) -> None:
     ax.set_yscale("log")
     ax.set_ylim(allv.min() / 1.3, allv.max() * 1.3)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_xlabel("layers in the cascade (0 = training mean)")
-    ax.set_ylabel("MSE relative to layer 0 (layer 0 = 1)")
+    ax.set_xlabel(XLABEL)
+    ax.set_ylabel(r"MSE of $\hat{y}^{(k)}$ relative to $k=0$")
     ax.set_title(f"{TITLE}: relative error over layers, all datasets", loc="left", fontsize=8, pad=2)
     handles, labels = ax.get_legend_handles_labels()
     handles += [Line2D([], [], color="0.3", ls="-"), Line2D([], [], color="0.3", ls="--")]

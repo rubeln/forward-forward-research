@@ -48,6 +48,7 @@ def setup_style() -> None:
         "xtick.labelsize": 8, "ytick.labelsize": 8,
         "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
         "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
+        "figure.dpi": 150, "savefig.dpi": 300,    # only matters for raster output (PNG preview); PDFs are vector
     })
 
 

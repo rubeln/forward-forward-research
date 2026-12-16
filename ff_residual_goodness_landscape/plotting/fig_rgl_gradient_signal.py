@@ -1,7 +1,7 @@
 """Figure 4: local gradient signal of one layer for one mini-batch sample, plus numerical checks.
 
 Prints (not part of the figure):
-  * sum_m dL/dG_m = 0 per sample,
+  * sum_m d(l_i)/d(G_im) = 0 per sample (l_i: per-sample cross-entropy, G_im: goodness of candidate m),
   * closed-form weight gradient vs. the code's gradient vs. central finite differences,
   * that nothing is propagated into earlier layers (they are bit-identical after training layer 2).
 
@@ -91,7 +91,7 @@ def main():
     dG = chi * (p - t)
 
     print(f"dataset={TAG} layer={LEVEL + 1}, weights after epoch 1, mini-batch of {len(idx)} training samples")
-    print(f"[sum check] max_i |sum_m dL/dG_im| over the batch = {np.abs(dG.sum(axis=1)).max():.3e}")
+    print(f"[sum check] max_i |sum_m dl_i/dG_im| over the batch = {np.abs(dG.sum(axis=1)).max():.3e}")
 
     gW_cf = closed_form_grad(W, u, h, p, t, chi)
     _, gW_code = model._local_step(layer, ctx, k)
@@ -106,25 +106,27 @@ def main():
     g = layer.grid
     frac = ((np.clip(tgt, g[0], g[-1]) - g[0]) / (g[1] - g[0])) % 1.0
     i = int(np.argmin(np.where((tgt > g[0]) & (tgt < g[-1]), np.abs(frac - 0.5), np.inf)))
-    print(f"plotted sample: train index {idx[i]}, target t={tgt[i]:+.4f}, sum_m dL/dG = {dG[i].sum():.2e}")
+    print(f"plotted sample: train index {idx[i]}, residual target t={tgt[i]:+.4f}, sum_m dl_i/dG_im = {dG[i].sum():.2e}")
     print(f"config: M={CFG['n_grid']} chi={chi} E={CFG['epochs']} (state after epoch 1) lr={CFG['lr']} "
           f"batch={CFG['batch']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
 
     width = 0.8 * (g[1] - g[0])
-    fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 5.2), sharex=True)
+    fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 5.4), sharex=True)
     axes[0].bar(g, p[i], width=width, color=ORANGE, edgecolor=VERMILION, linewidth=0.4)
-    axes[0].set_ylabel(r"$p^{(l)}_m$")
+    axes[0].set_ylabel(r"$p^{(l)}_{i,m}$")
     axes[1].bar(g, t[i], width=width, color=SKY, edgecolor=BLUE, linewidth=0.4)
-    axes[1].set_ylabel(r"$\varpi^{(l)}_m$")
+    axes[1].set_ylabel(r"$\varpi^{(l)}_{i,m}$")
     colors = np.where(dG[i] >= 0, VERMILION, BLUE)
     axes[2].bar(g, dG[i], width=width, color=colors, linewidth=0)
     axes[2].axhline(0, color="k", lw=0.6)
-    axes[2].set_ylabel(r"$\partial L/\partial G^{(l)}_m$")
-    axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardised residual)")
-    titles = (r"(a) softmax distribution $p^{(l)}_m$", r"(b) one-hot target $\varpi^{(l)}_m$",
-              r"(c) gradient $\partial L/\partial G^{(l)}_m=\chi\,(p^{(l)}_m-\varpi^{(l)}_m)$")
+    axes[2].set_ylabel(r"$\dfrac{\partial \ell_i}{\partial \mathcal{G}^{(l)}_{i,m}}$")
+    axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardized residual)")
+    titles = (r"(a) softmax distribution $p^{(l)}_{i,m}$", r"(b) one-hot target $\varpi^{(l)}_{i,m}$",
+              r"(c) gradient $\partial \ell_i/\partial \mathcal{G}^{(l)}_{i,m}"
+              r"=\chi\,(p^{(l)}_{i,m}-\varpi^{(l)}_{i,m})$")
     for ax, lab in zip(axes, titles):
-        ax.axvline(tgt[i], color="k", ls="--", lw=1.0, label=r"target $t$" if lab == titles[0] else None)
+        ax.axvline(tgt[i], color="k", ls="--", lw=1.0,
+                   label=r"residual target $t^{(l)}_i$" if lab == titles[0] else None)
         ax.set_title(lab, loc="left", fontsize=9, pad=2)
     axes[0].legend(loc="upper right", frameon=False)
     fig.tight_layout()

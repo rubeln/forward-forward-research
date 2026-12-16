@@ -24,8 +24,9 @@ def main():
         ep, v = np.array(log.epochs), np.array(log.val_mse)
         k = int(np.argmin(v))                                  # first minimum, like the code
         ax2 = ax.twinx()
-        ax2.plot(log.train_epochs, log.train_loss, color=SKY, lw=1.0, label="training cross-entropy")
-        ax2.set_ylabel("training CE", color="#3b8fc4")
+        ax2.plot(log.train_epochs, log.train_loss, color=SKY, lw=1.0,
+                 label=r"training loss $\mathcal{L}^{(l)}$ (cross-entropy)")
+        ax2.set_ylabel(r"training loss $\mathcal{L}^{(l)}$", color="#3b8fc4")
         ax2.grid(False)
         ax.set_zorder(ax2.get_zorder() + 1)
         ax.patch.set_visible(False)
@@ -36,7 +37,7 @@ def main():
         ax.annotate(f"retained (epoch {ep[k]})", (ep[k], v[k]), xytext=(10, -4),
                     textcoords="offset points", fontsize=8, va="top",
                     bbox=dict(fc="white", ec="none", alpha=0.8, pad=1))
-        ax.set_ylabel(rf"$V^{{({level + 1})}}$ (val. MSE)")
+        ax.set_ylabel(rf"$V^{{({level + 1})}}$ (validation MSE)")
         ax.set_title(f"({'abc'[level]}) layer {level + 1}:  $V^{{({level + 1})}}$ at last epoch = {v[-1]:.3f} "
                      f"vs. retained {v[k]:.3f}", loc="left", fontsize=9, pad=2)
         if v.max() / v.min() > 5:
