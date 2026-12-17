@@ -67,7 +67,7 @@ B1, B2    = 0.9, 0.999
 EPS_ADAM  = 1e-8
 
 OUT_DIR   = "results_plots"
-MODELS_DIR = "trained_models"  # Directory to save best (lowest test-MSE) models
+MODELS_DIR = "trained_models"  # Directory to save the final-epoch models
 PROJECT   = "fo_basic"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -490,8 +490,6 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     fo_tr_hist, fo_te_hist = [], []
     ad_tr_hist, ad_te_hist = [], []
-    best_fo_test_mse, best_fo_epoch, best_fo_state = float("inf"), 0, None
-    best_ad_test_mse, best_ad_epoch, best_ad_state = float("inf"), 0, None
 
     # ── Forward-Once ──────────────────────────────────────────────────────
     if "forward_once" in modes:
@@ -513,18 +511,14 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
             perf_fo.end_epoch(ep)
             fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             fo_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
-            if fo_te_hist[-1] < best_fo_test_mse:
-                best_fo_test_mse, best_fo_epoch = fo_te_hist[-1], ep
-                best_fo_state = copy.deepcopy(fo)
             if ep == 1 or ep % 50 == 0:
                 print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={fo_tr_hist[-1]:.4f}"
                       f"  Test={fo_te_hist[-1]:.4f}")
-        print(f"  -> Forward-Once best checkpoint: epoch {best_fo_epoch}/{MAX_EP}"
-              f"  (Test MSE={best_fo_test_mse:.4f})")
+        print(f"  -> Forward-Once final epoch {MAX_EP}/{MAX_EP}  (Test MSE={fo_te_hist[-1]:.4f})")
         if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
-            perf_fo.finish(best_fo_state, inference=probe_fo["infer"],
+            perf_fo.finish(fo, inference=probe_fo["infer"],
                            peak=probe_fo["peak"],
-                           extra={"epochs_run": MAX_EP, "best_epoch": best_fo_epoch,
+                           extra={"epochs_run": MAX_EP,
                                   "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Adam ──────────────────────────────────────────────────────────────
@@ -547,18 +541,14 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
             perf_ad.end_epoch(ep)
             ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
-            if ad_te_hist[-1] < best_ad_test_mse:
-                best_ad_test_mse, best_ad_epoch = ad_te_hist[-1], ep
-                best_ad_state = copy.deepcopy(ad)
             if ep == 1 or ep % 50 == 0:
                 print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
                       f"  Test={ad_te_hist[-1]:.4f}")
-        print(f"  -> Adam best checkpoint: epoch {best_ad_epoch}/{MAX_EP}"
-              f"  (Test MSE={best_ad_test_mse:.4f})")
+        print(f"  -> Adam final epoch {MAX_EP}/{MAX_EP}  (Test MSE={ad_te_hist[-1]:.4f})")
         if seed == SEED:
-            perf_ad.finish(best_ad_state, inference=probe_ad["infer"],
+            perf_ad.finish(ad, inference=probe_ad["infer"],
                            peak=probe_ad["peak"],
-                           extra={"epochs_run": MAX_EP, "best_epoch": best_ad_epoch,
+                           extra={"epochs_run": MAX_EP,
                                   "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
 
     # ── Plot (only the trained mode(s)) ───────────────────────────────────
@@ -596,18 +586,18 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     plt.close()
     print(f"\n  -> Plot saved: {fname}")
 
-    # ── Save best (lowest test-MSE) checkpoints for the trained mode(s) ──
+    # ── Save the final-epoch checkpoints for the trained mode(s) ──
     os.makedirs(MODELS_DIR, exist_ok=True)
     if "forward_once" in modes:
         fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once{seed_suffix(seed)}.pkl")
         with open(fo_path, "wb") as f:
-            pickle.dump(best_fo_state, f)
+            pickle.dump(fo, f)
         print(f"  -> Forward-Once model saved: {fo_path}")
 
     if "adam" in modes:
         ad_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_adam{seed_suffix(seed)}.pkl")
         with open(ad_path, "wb") as f:
-            pickle.dump(best_ad_state, f)
+            pickle.dump(ad, f)
         print(f"  -> Adam model saved: {ad_path}")
 
 

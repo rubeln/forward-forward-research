@@ -1,6 +1,6 @@
 """Error over layers for the Forward-Once and Adam regressors.
 
-Loads the best checkpoints ``trained_models/<dname>_<oname>_{forward_once,adam}.pkl`` (no training)
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_{forward_once,adam}.pkl`` (no training)
 and forwards the standardised train / test split (same 80/20 split and seed as training). Neither
 network has a prediction head on its hidden layers, so the error at depth l is measured with a
 linear probe: a ridge regression fitted on the training split from the (post-ReLU) activations of

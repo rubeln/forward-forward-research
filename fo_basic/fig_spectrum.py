@@ -1,6 +1,6 @@
 """Covariance spectrum of each hidden layer of the Forward-Once regressor: trained vs. untrained.
 
-Loads the best checkpoint ``trained_models/<dname>_<oname>_forward_once.pkl`` and forwards the
+Loads the trained checkpoint ``trained_models/<dname>_<oname>_forward_once.pkl`` and forwards the
 standardised training split (same 80/20 split and seed as training). The data come from the
 loaders of forward_once_regression_multiple.py, the same ones the checkpoints were trained on.
 

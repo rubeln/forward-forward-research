@@ -3,7 +3,7 @@ predict.py – Forward-Once vs. Adam metrics evaluation
 ======================================================
 Companion script for the model-training scripts in this directory
 (forward_once_regression_multiple.py and forward_once_regression_multiple_optimized_LR.py).
-Both save their best (lowest test-MSE) checkpoints to trained_models/<dataset>_<output>_<mode>.pkl
+Both save their final-epoch checkpoints to trained_models/<dataset>_<output>_<mode>.pkl
 (mode in "forward_once"/"adam"), so this script only needs symbols that are identical in both
 modules (ForwardOnceRegressor/AdamRegressor/loaders) -- pickle.load() itself resolves each
 object's class from whichever module actually trained/saved it, regardless of which one this
