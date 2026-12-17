@@ -1,12 +1,13 @@
-"""Covariance spectrum of each hidden layer of the Forward-Once regressor: trained vs. untrained.
+"""Covariance spectrum of each hidden layer of the Forward-Once and Adam regressors: trained vs. untrained.
 
-Loads the trained checkpoint ``trained_models/<dname>_<oname>_forward_once.pkl`` and forwards the
-standardised training split (same 80/20 split and seed as training). The data come from the
-loaders of forward_once_regression_multiple.py, the same ones the checkpoints were trained on.
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_{forward_once,adam}.pkl`` and
+forwards the standardised training split (same 80/20 split and seed as training). The data come
+from the loaders of forward_once_regression_multiple.py, the same ones the checkpoints were trained on.
 
-Per hidden layer the representation handed to the next layer, L2-normalised with a bias neuron,
-is centred and the eigenvalues of its covariance are normalised to sum to one. The same network
-at its seeded initialisation (untrained) is drawn dotted as a reference.
+Per hidden layer the representation handed to the next layer is centred and the eigenvalues of its
+covariance are normalised to sum to one. For Forward-Once that representation is L2-normalised
+with a bias neuron; for Adam (no normalisation, plain bias vectors) it is the post-ReLU activation.
+The same network at its seeded initialisation (untrained) is drawn dotted as a reference.
 
 Prints (not part of the figure): effective rank, number of directions carrying 90 % / 99 % of the
 variance, the largest eigenvalue share and the number of null directions. Same layout and output
@@ -14,7 +15,8 @@ format as ../ff_distance_aware_neg_sampling/fig_spectrum.py, so the two summarie
 directly.
 
 Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--datasets Diabetes,Airfoil]
-Output: ../plots/spectrum_fo_basic/<dname>_<oname>.pdf and summary.csv
+Output: ../plots/spectrum_fo_basic/<dname>_<oname>.pdf (Forward-Once), <dname>_<oname>_adam.pdf
+        (Adam) and summary.csv (one row per method/state/layer)
 """
 
 import argparse
@@ -33,14 +35,13 @@ from matplotlib.ticker import MaxNLocator
 # The checkpoints were pickled from a script run as __main__, so pickle resolves
 # ForwardOnceRegressor from this module's globals (predict.py relies on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, ForwardOnceRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
+    SEED, AdamRegressor, ForwardOnceRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
     load_california_housing, load_concrete, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_wine_quality, relu, uji_test)
 from predict import _split_and_scale
 
 MODELS_DIR = "trained_models"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "spectrum_fo_basic")
-METHOD = "forward_once"
 EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros (dead units)
 YLABEL_A = "Variance share per direction\n$\\lambda_i / \\sum_j \\lambda_j$ (unitless)"
 YLABEL_B = "Cumulative variance share (unitless)"
@@ -109,32 +110,68 @@ def effective_rank(lam):
     return float(np.exp(-(live * np.log(live)).sum()))
 
 
-def load_checkpoint(dname, oname):
-    with open(os.path.join(MODELS_DIR, f"{dname}_{oname}_forward_once.pkl"), "rb") as f:
+def load_checkpoint(dname, oname, method):
+    with open(os.path.join(MODELS_DIR, f"{dname}_{oname}_{method}.pkl"), "rb") as f:
         return pickle.load(f)
 
 
+def representations_adam(model, X):
+    """Post-ReLU activations of every hidden layer of the Adam regressor.
+
+    Adam has no L2 normalisation and no bias neuron, so the activation itself is what the next
+    layer receives: raw and handed-over representations coincide.
+    """
+    H, raw = X, []
+    for W, b in zip(model.W[:-1], model.b[:-1]):     # last layer is the linear output
+        H = relu(H @ W + b)
+        raw.append(H)
+    return raw, raw
+
+
+def check_representations_adam(model, X, raw) -> None:
+    for i in range(5):
+        acts = model._forward(X[i])[1]               # acts[0] is the input
+        for layer, H in enumerate(raw):
+            assert np.allclose(acts[layer + 1], H[i]), (layer, i)
+
+
+# method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
+METHODS = {
+    "forward_once": (ForwardOnceRegressor, representations, check_representations, "Forward-Once", ""),
+    "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam", "_adam"),
+}
+
+
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output; return one summary row per (state, layer)."""
-    tag = f"{dname}_{oname}"
+    """Plot one dataset/output for every method; return one summary row per (method, state, layer)."""
     X_tr = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
-    trained = load_checkpoint(dname, oname)
-    init = ForwardOnceRegressor(X_tr.shape[1])
+    rows = []
+    for method in METHODS:
+        rows += run_method(method, dname, oname, X_tr)
+    return rows
+
+
+def run_method(method, dname, oname, X_tr) -> list:
+    """Plot one method on one dataset/output; return one summary row per (state, layer)."""
+    cls, rep_fn, check_fn, label, suffix = METHODS[method]
+    tag = f"{dname}_{oname}"
+    trained = load_checkpoint(dname, oname, method)
+    init = cls(X_tr.shape[1])
 
     spectra, raw_ranks = {}, {}
     for name, model in (("trained", trained), ("init", init)):
-        raw, handed = representations(model, X_tr)
-        check_representations(model, X_tr, raw)
+        raw, handed = rep_fn(model, X_tr)
+        check_fn(model, X_tr, raw)
         spectra[name] = [spectrum(R) for R in handed]
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
-    print(f"\ndataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
+    print(f"\nmethod={method}  dataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
           f"hidden={[len(lam) for lam in spectra['trained']]}")
     rows = []
     for name in ("trained", "init"):
         for level, lam in enumerate(spectra[name]):
             k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
-            rows.append(dict(method=METHOD, dataset=tag, state=name, layer=level + 1, units=len(lam),
+            rows.append(dict(method=method, dataset=tag, state=name, layer=level + 1, units=len(lam),
                              effective_rank=round(effective_rank(lam), 3), dims_90=k90, dims_99=k99,
                              top1_share=round(float(lam[0]), 4),
                              null_directions=int(np.sum(lam <= EIG_FLOOR))))
@@ -155,11 +192,11 @@ def run(dname, oname, X_all, y_all) -> list:
     ax1.set_yscale("log")
     ax1.set_xlabel("eigenvalue index $i$")
     ax1.set_ylabel(YLABEL_A)
-    ax1.set_title("(a) normalised covariance spectrum", loc="left", fontsize=9, pad=2)
+    ax1.set_title(f"(a) {label}: normalised covariance spectrum", loc="left", fontsize=9, pad=2)
     ax2.set_xlabel("eigenvalue index $i$")
     ax2.set_ylabel(YLABEL_B)
     ax2.set_ylim(0, 1.02)
-    ax2.set_title("(b) cumulative explained variance", loc="left", fontsize=9, pad=2)
+    ax2.set_title(f"(b) {label}: cumulative explained variance", loc="left", fontsize=9, pad=2)
     for ax in (ax1, ax2):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     handles = [Line2D([], [], color=c, marker="o", ms=3, label=f"layer {l + 1} ({len(lam)} units)")
@@ -168,7 +205,7 @@ def run(dname, oname, X_all, y_all) -> list:
     ax1.legend(handles=handles, loc="upper right", frameon=False)
     fig.tight_layout()
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}.pdf")
+    path = os.path.join(OUT_DIR, f"{tag}{suffix}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
