@@ -694,7 +694,7 @@ def main(args):
         ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
         ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
         ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
-        ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
+        # ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
         ("California_Housing", load_california_housing, ["MedHouseVal"])
     ]
 

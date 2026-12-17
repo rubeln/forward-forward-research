@@ -332,8 +332,8 @@ DATASETS = [
     ("Bike_Sharing",       load_bike_sharing,       ["Count"]),
     ("Auto_MPG",           load_auto_mpg,           ["MPG"]),
     ("Appliances_Energy",  load_appliances_energy,  ["Appliances"]),
-    ("Machine_Tool_Wear",  load_machine_tool_wear,  ["Vb"]),
-    ("UJIIndoorLoc",       load_uji_indoor_loc,     ["Longitude", "Latitude"]),
+    ("Machine_Tool_Wear",  load_machine_tool_wear,  ["Vb"])
+    # ("UJIIndoorLoc",       load_uji_indoor_loc,     ["Longitude", "Latitude"]),
 ]
 
 
