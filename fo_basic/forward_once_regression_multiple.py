@@ -229,15 +229,6 @@ class AdamRegressor:
 
 # ─── Synthetic fallback ──────────────────────────────────────────────────
 
-def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
-    """Linear regression with Gaussian noise as a synthetic fallback."""
-    rng = np.random.default_rng(SEED)
-    X = rng.standard_normal((n, p))
-    W = rng.standard_normal((p, q))
-    Y = X @ W + rng.standard_normal((n, q)) * noise
-    return X, Y.ravel() if q == 1 else Y
-
-
 # ─── Dataset loaders ────────────────────────────────────────────────────────
 
 def _fetch(url: str) -> bytes:
@@ -254,8 +245,7 @@ def load_diabetes():
         print("  Diabetes: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  Diabetes: synthetic fallback ({e})")
-        return _synth(442, 10)
+        raise RuntimeError(f"Diabetes: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_energy_efficiency():
@@ -270,8 +260,7 @@ def load_energy_efficiency():
         print("  Energy Efficiency: loaded via UCI")
         return X, Y
     except Exception as e:
-        print(f"  Energy Efficiency: synthetic fallback ({e})")
-        return _synth(768, 8, q=2)
+        raise RuntimeError(f"Energy Efficiency: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_superconductivity():
@@ -288,8 +277,7 @@ def load_superconductivity():
         print("  Superconductivity: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Superconductivity: synthetic fallback ({e})")
-        return _synth(5000, 81)   # reduced size for speed
+        raise RuntimeError(f"Superconductivity: download or parse failed, refusing a synthetic fallback ({e})") from e
     
     
 def load_california_housing():
@@ -300,8 +288,7 @@ def load_california_housing():
         print("  California Housing: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  California Housing: synthetic fallback ({e})")
-        return _synth(20640, 8)
+        raise RuntimeError(f"California Housing: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_concrete():
@@ -316,8 +303,7 @@ def load_concrete():
         print("  Concrete: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Concrete: synthetic fallback ({e})")
-        return _synth(1030, 8)
+        raise RuntimeError(f"Concrete: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_airfoil():
@@ -332,8 +318,7 @@ def load_airfoil():
         print("  Airfoil: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Airfoil: synthetic fallback ({e})")
-        return _synth(1503, 5)
+        raise RuntimeError(f"Airfoil: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_wine_quality():
@@ -348,8 +333,7 @@ def load_wine_quality():
         print("  Wine Quality: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Wine Quality: synthetic fallback ({e})")
-        return _synth(1599, 11)
+        raise RuntimeError(f"Wine Quality: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_bike_sharing():
@@ -368,8 +352,7 @@ def load_bike_sharing():
         print("  Bike Sharing: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Bike Sharing: synthetic fallback ({e})")
-        return _synth(17379, 12)
+        raise RuntimeError(f"Bike Sharing: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_auto_mpg():
@@ -390,8 +373,7 @@ def load_auto_mpg():
         print("  Auto MPG: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Auto MPG: synthetic fallback ({e})")
-        return _synth(392, 7)
+        raise RuntimeError(f"Auto MPG: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_appliances_energy():
@@ -408,8 +390,7 @@ def load_appliances_energy():
         print("  Appliances Energy: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Appliances Energy: synthetic fallback ({e})")
-        return _synth(19735, 27)
+        raise RuntimeError(f"Appliances Energy: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 def load_machine_tool_wear():

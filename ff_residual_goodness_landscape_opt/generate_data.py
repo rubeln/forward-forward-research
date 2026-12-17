@@ -94,14 +94,6 @@ def _cached(name: str):
     return decorator
 
 
-def _synth(n: int, p: int, q: int = 1, noise: float = 0.3):
-    rng = np.random.default_rng(SEED)
-    X = rng.standard_normal((n, p))
-    W = rng.standard_normal((p, q))
-    Y = X @ W + rng.standard_normal((n, q)) * noise
-    return X, Y.ravel() if q == 1 else Y
-
-
 # ── loaders ─────────────────────────────────────────────────────────────────
 
 # Local datasets, resolved relative to this project folder (not the working directory)
@@ -120,8 +112,7 @@ def load_diabetes():
         print("  Diabetes: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  Diabetes: synthetic fallback ({e})")
-        return _synth(442, 10)
+        raise RuntimeError(f"Diabetes: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("energy_efficiency")
@@ -136,8 +127,7 @@ def load_energy_efficiency():
         return (df.iloc[:, :8].values.astype(np.float64),
                 df.iloc[:, 8:10].values.astype(np.float64))
     except Exception as e:
-        print(f"  Energy Efficiency: synthetic fallback ({e})")
-        return _synth(768, 8, q=2)
+        raise RuntimeError(f"Energy Efficiency: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("superconductivity")
@@ -154,8 +144,7 @@ def load_superconductivity():
         return (df.iloc[:, :-1].values.astype(np.float64),
                 df.iloc[:, -1].values.astype(np.float64))
     except Exception as e:
-        print(f"  Superconductivity: synthetic fallback ({e})")
-        return _synth(5000, 81)
+        raise RuntimeError(f"Superconductivity: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("california_housing")
@@ -167,8 +156,7 @@ def load_california_housing():
         print("  California Housing: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        print(f"  California Housing: synthetic fallback ({e})")
-        return _synth(20640, 8)
+        raise RuntimeError(f"California Housing: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("concrete")
@@ -183,8 +171,7 @@ def load_concrete():
         return (df.iloc[:, :8].values.astype(np.float64),
                 df.iloc[:, 8].values.astype(np.float64))
     except Exception as e:
-        print(f"  Concrete: synthetic fallback ({e})")
-        return _synth(1030, 8)
+        raise RuntimeError(f"Concrete: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("airfoil")
@@ -199,8 +186,7 @@ def load_airfoil():
         return (df.iloc[:, :5].values.astype(np.float64),
                 df.iloc[:, 5].values.astype(np.float64))
     except Exception as e:
-        print(f"  Airfoil: synthetic fallback ({e})")
-        return _synth(1503, 5)
+        raise RuntimeError(f"Airfoil: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("wine_quality")
@@ -215,8 +201,7 @@ def load_wine_quality():
         return (df.iloc[:, :11].values.astype(np.float64),
                 df.iloc[:, 11].values.astype(np.float64))
     except Exception as e:
-        print(f"  Wine Quality: synthetic fallback ({e})")
-        return _synth(1599, 11)
+        raise RuntimeError(f"Wine Quality: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("bike_sharing")
@@ -235,8 +220,7 @@ def load_bike_sharing():
         return (df[feats].values.astype(np.float64),
                 df["cnt"].values.astype(np.float64))
     except Exception as e:
-        print(f"  Bike Sharing: synthetic fallback ({e})")
-        return _synth(17379, 12)
+        raise RuntimeError(f"Bike Sharing: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("auto_mpg")
@@ -257,8 +241,7 @@ def load_auto_mpg():
         return (df[feat_cols].values.astype(np.float64),
                 df["mpg"].values.astype(np.float64))
     except Exception as e:
-        print(f"  Auto MPG: synthetic fallback ({e})")
-        return _synth(392, 7)
+        raise RuntimeError(f"Auto MPG: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("appliances_energy")
@@ -276,8 +259,7 @@ def load_appliances_energy():
         print("  Appliances Energy: loaded via UCI")
         return X, y
     except Exception as e:
-        print(f"  Appliances Energy: synthetic fallback ({e})")
-        return _synth(19735, 27)
+        raise RuntimeError(f"Appliances Energy: download or parse failed, refusing a synthetic fallback ({e})") from e
 
 
 @_cached("machine_tool_wear")
