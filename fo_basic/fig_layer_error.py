@@ -33,7 +33,7 @@ from matplotlib.lines import Line2D
 # The checkpoints were pickled from a script run as __main__, so pickle resolves the classes from
 # this module's globals (predict.py and fig_spectrum.py rely on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, MODELS_DIR, ForwardOnceRegressor, AdamRegressor, relu)
+    SEED, MODELS_DIR, ForwardOnceRegressor, AdamRegressor, relu, uji_test)
 from predict import DATASETS, _split_and_scale
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic")
@@ -211,7 +211,7 @@ def run(dname, oname, X_all, y_all) -> list:
     if not any(models.values()):
         print(f"[skip] {tag}: no checkpoints in {MODELS_DIR}/")
         return []
-    X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, SEED)[:4]
+    X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[:4]
     print(f"\ndataset={tag}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}")
 
     fig, ax = plt.subplots(figsize=(FIG_W, 2.9))

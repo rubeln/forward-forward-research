@@ -25,7 +25,7 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-from generate_data import DATASETS, SEED, iter_outputs, split_and_scale
+from generate_data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test
 import model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 MODELS_DIR = "trained_models"
@@ -69,9 +69,9 @@ def load_checkpoint(tag: str):
         return pickle.load(f)
 
 
-def fit_val_test(X, y) -> dict:
+def fit_val_test(X, y, test=None) -> dict:
     """The fit / validation / test split of the training run (standardised data)."""
-    X_tr, y_tr, X_te, y_te = split_and_scale(X, y, SEED)[:4]
+    X_tr, y_tr, X_te, y_te = split_and_scale(X, y, SEED, test=test)[:4]
     rng = np.random.default_rng(SEED + 1)
     order = rng.permutation(len(X_tr))
     n_val = max(1, int(len(X_tr) * VAL_FRACTION))
@@ -88,7 +88,7 @@ def run(dname, oname, X_all, y_all) -> list:
         print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
         return []
     net, active = bundle["model"], int(bundle["active_depth"])
-    splits = fit_val_test(X_all, y_all)
+    splits = fit_val_test(X_all, y_all, test=uji_test(dname, oname))
     n_layers = len(net.layers)
     print(f"\ndataset={tag}  " + "  ".join(f"n_{k}={len(v[0])}" for k, v in splits.items())
           + f"  layers={n_layers}  active depth={active}")

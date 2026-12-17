@@ -67,21 +67,31 @@ DATASETS = [
 ]
 
 
-def _split_and_scale(X, y, seed):
+def _split_and_scale(X, y, seed, test=None):
     """Same 80/20 split + StandardScaler/target-standardization as
     1_generate_ff_data.py's generate_ff_dataset(), but with a run-specific seed
-    (only the held-out test half is needed here, the model is already trained)."""
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(X))
-    n_test = int(len(X) * SPLIT)
-    X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
-    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    (only the held-out test half is needed here, the model is already trained).
+    With ``test=(X_te, y_te)`` (UJIIndoorLoc) the given test set is used and the target is min-max scaled to
+    [0, 1] on the training data instead."""
+    if test is None:
+        rng = np.random.default_rng(seed)
+        idx = rng.permutation(len(X))
+        n_test = int(len(X) * SPLIT)
+        X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
+        X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    else:
+        X_tr, y_tr = X, y
+        X_te, y_te = test
 
     sc = StandardScaler()
     sc.fit(X_tr)
     X_te = sc.transform(X_te)
-    ym = y_tr.mean()
-    ys = y_tr.std() + 1e-8
+    if test is None:
+        ym = y_tr.mean()
+        ys = y_tr.std() + 1e-8
+    else:
+        ym = y_tr.min()
+        ys = y_tr.max() - y_tr.min() + 1e-8
     y_tes = (y_te - ym) / ys
     return X_te, y_tes, ym, ys
 
@@ -104,13 +114,13 @@ def _load_model(dname, oname, seed):
     return model
 
 
-def run_once(model, X, y, seed):
+def run_once(model, X, y, seed, test=None):
     """Evaluate the model trained with `seed` on the test split of that same seed,
     returning (mae, rmse, pred, true) on the original target scale."""
     if model is None:
         return None, None, None, None
 
-    X_te, y_tes, ym, ys = _split_and_scale(X, y, seed)
+    X_te, y_tes, ym, ys = _split_and_scale(X, y, seed, test=test)
     pred = model.predict(X_te) * ys + ym
     true = y_tes * ys + ym
     err = pred - true
@@ -145,7 +155,7 @@ def main(args):
                 model = _load_model(dname, oname, seed)
                 if model is None:
                     continue
-                mae, rmse, pred, true = run_once(model, X, y, seed)
+                mae, rmse, pred, true = run_once(model, X, y, seed, test=_gen.uji_test(dname, oname))
                 if mae is not None:
                     print(f"  [{MODE}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                     list_mae.append(mae)

@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import functools
 import io
 import os
 import urllib.request
@@ -51,19 +52,33 @@ def seed_suffix(seed: int) -> str:
 
 # ── split / scaling protocol (identical to the other projects) ──────────────
 
-def split_and_scale(X: np.ndarray, y: np.ndarray, seed: int, split: float = SPLIT):
-    """Seeded 80/20 split, feature standardisation, target standardisation."""
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(X))
-    n_test = int(len(X) * split)
-    X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
-    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+def split_and_scale(X: np.ndarray, y: np.ndarray, seed: int, split: float = SPLIT, test=None):
+    """Feature standardisation and target scaling.
+
+    Default: seeded 80/20 split of ``(X, y)``, target standardised with the training mean / std.
+    With ``test=(X_te, y_te)`` (UJIIndoorLoc): ``(X, y)`` is the training file as it is and the test set is given;
+    the target is min-max scaled to [0, 1] with the training minimum and range (ym = min, ys = max - min), so
+    ``pred * ys + ym`` still maps back to the original units.
+    """
+    if test is None:
+        rng = np.random.default_rng(seed)
+        idx = rng.permutation(len(X))
+        n_test = int(len(X) * split)
+        X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
+        X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    else:
+        X_tr, y_tr = X, y
+        X_te, y_te = test
 
     sc = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
     X_te = sc.transform(X_te)
-    ym = float(y_tr.mean())
-    ys = float(y_tr.std() + 1e-8)
+    if test is None:
+        ym = float(y_tr.mean())
+        ys = float(y_tr.std() + 1e-8)
+    else:
+        ym = float(y_tr.min())
+        ys = float(y_tr.max() - y_tr.min() + 1e-8)
     return X_tr, (y_tr - ym) / ys, X_te, (y_te - ym) / ys, ym, ys
 
 
@@ -101,6 +116,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "ff_playground", "src",
                                      "datasets_csv", "machine_tool_wear.csv")
 UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
+UJI_TEST_CSV = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")
+UJI_NAME = "UJIIndoorLoc"
+
+
+@functools.lru_cache(maxsize=None)
+def _uji_test_arrays():
+    """validationData.csv: the held-out UJI test set (same columns as trainingData.csv)."""
+    import pandas as pd
+    df = pd.read_csv(UJI_TEST_CSV)
+    X = df[[f"WAP{i:03d}" for i in range(1, 521)]].values.astype(np.float64)
+    X[X == 100] = -105.0
+    return X, df[["LONGITUDE", "LATITUDE"]].values.astype(np.float64)
+
+
+def uji_test(dname: str, oname: str):
+    """Fixed test set ``(X_te, y_te)`` of one UJI output, or None for the seeded 80/20 protocol."""
+    if dname != UJI_NAME:
+        return None
+    X, Y = _uji_test_arrays()
+    return X, Y[:, ["Longitude", "Latitude"].index(oname)]
 
 
 @_cached("diabetes")
@@ -313,7 +348,7 @@ def iter_outputs(Y: np.ndarray, onames):
 # ── dataset generation ──────────────────────────────────────────────────────
 
 def generate(X: np.ndarray, y: np.ndarray, dname: str, oname: str, seed: int = SEED) -> str:
-    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed)
+    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed, test=uji_test(dname, oname))
 
     rng = np.random.default_rng(seed + 1)
     order = rng.permutation(len(X_tr))

@@ -31,7 +31,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale
+from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
 from model import AdamResidualCascade
 from perf_tracker import PerfRun, count_flops, peak_bytes
 
@@ -60,7 +60,7 @@ def _mse(model, X, y) -> float:
 
 
 def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
-    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed)
+    X_tr, y_tr, X_te, y_te, ym, ys = split_and_scale(X, y, seed, test=uji_test(dname, oname))
 
     rng = np.random.default_rng(seed + 1)
     order = rng.permutation(len(X_tr))

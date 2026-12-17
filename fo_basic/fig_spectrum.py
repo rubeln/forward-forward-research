@@ -35,7 +35,7 @@ from matplotlib.ticker import MaxNLocator
 from forward_once_regression_multiple import (
     SEED, ForwardOnceRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
     load_california_housing, load_concrete, load_diabetes, load_energy_efficiency,
-    load_superconductivity, load_wine_quality, relu)
+    load_superconductivity, load_wine_quality, relu, uji_test)
 from predict import _split_and_scale
 
 MODELS_DIR = "trained_models"
@@ -117,7 +117,7 @@ def load_checkpoint(dname, oname):
 def run(dname, oname, X_all, y_all) -> list:
     """Plot one dataset/output; return one summary row per (state, layer)."""
     tag = f"{dname}_{oname}"
-    X_tr = _split_and_scale(X_all, y_all, SEED)[0]
+    X_tr = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
     trained = load_checkpoint(dname, oname)
     init = ForwardOnceRegressor(X_tr.shape[1])
 

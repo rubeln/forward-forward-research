@@ -26,7 +26,7 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale
+from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
 import model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 OUT_DIR = "results_comparison_forward"
@@ -48,8 +48,8 @@ def load_model(dname: str, oname: str, seed: int):
     return bundle["model"]
 
 
-def evaluate(net, X, y, seed: int):
-    _, _, X_te, y_te_std, ym, ys = split_and_scale(X, y, seed)
+def evaluate(net, X, y, seed: int, test=None):
+    _, _, X_te, y_te_std, ym, ys = split_and_scale(X, y, seed, test=test)
     pred = net.predict(X_te) * ys + ym
     true = y_te_std * ys + ym
     err = pred - true
@@ -73,7 +73,7 @@ def main(args) -> None:
                 net = load_model(dname, oname, seed)
                 if net is None:
                     continue
-                mae, rmse = evaluate(net, X, y, seed)
+                mae, rmse = evaluate(net, X, y, seed, test=uji_test(dname, oname))
                 print(f"  [forward_forward] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                 rows.append((mae, rmse))
                 seeds.append(seed)

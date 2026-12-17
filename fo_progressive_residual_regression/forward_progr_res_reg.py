@@ -34,7 +34,7 @@ Dependencies:
     pip install numpy scikit-learn matplotlib pandas openpyxl xlrd
 """
 
-import argparse, copy, io, os, pickle, zipfile, urllib.request
+import argparse, copy, functools, io, os, pickle, zipfile, urllib.request
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -294,6 +294,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "ff_playground", "src",
                                      "datasets_csv", "machine_tool_wear.csv")
 UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
+UJI_TEST_CSV          = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")
+UJI_NAME = "UJIIndoorLoc"
+
+
+@functools.lru_cache(maxsize=None)
+def _uji_test_arrays():
+    """validationData.csv: the held-out UJI test set (same columns as trainingData.csv)."""
+    import pandas as pd
+    df = pd.read_csv(UJI_TEST_CSV)
+    X = df[[f"WAP{i:03d}" for i in range(1, 521)]].values.astype(np.float64)
+    X[X == 100] = -105.0
+    return X, df[["LONGITUDE", "LATITUDE"]].values.astype(np.float64)
+
+
+def uji_test(dname: str, oname: str):
+    """Fixed test set ``(X_te, y_te)`` of one UJI output, or None for the seeded 80/20 protocol."""
+    if dname != UJI_NAME:
+        return None
+    X, Y = _uji_test_arrays()
+    return X, Y[:, ["Longitude", "Latitude"].index(oname)]
 
 
 def load_diabetes():
@@ -499,16 +519,25 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     if unknown:
         raise ValueError(f"unknown mode(s) {unknown}; choices: {VALID_MODES}")
     rng    = np.random.default_rng(seed)
-    idx    = rng.permutation(len(X))
-    n_test = int(len(X) * SPLIT)
-    X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
-    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    test   = uji_test(dname, oname)
+    if test is None:   # seeded 80/20 split of the whole dataset
+        idx    = rng.permutation(len(X))
+        n_test = int(len(X) * SPLIT)
+        X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
+        X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    else:              # UJIIndoorLoc: trainingData.csv trains, validationData.csv tests
+        X_tr, y_tr = X, y
+        X_te, y_te = test
 
     sc   = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
     X_te = sc.transform(X_te)
-    ym   = y_tr.mean()
-    ys   = y_tr.std() + 1e-8
+    if test is None:   # target standardised with the training mean / std
+        ym = y_tr.mean()
+        ys = y_tr.std() + 1e-8
+    else:              # target min-max scaled to [0, 1] with the training minimum and range
+        ym = y_tr.min()
+        ys = y_tr.max() - y_tr.min() + 1e-8
     y_trs = (y_tr - ym) / ys
     y_tes = (y_te - ym) / ys
 

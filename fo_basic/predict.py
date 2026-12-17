@@ -36,7 +36,7 @@ from forward_once_regression_multiple import (
     load_california_housing, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
     load_bike_sharing, load_auto_mpg, load_appliances_energy,
-    load_machine_tool_wear, load_uji_indoor_loc
+    load_machine_tool_wear, load_uji_indoor_loc, uji_test
 )
 
 OUT_DIR = "results_comparison_forward"
@@ -67,20 +67,29 @@ DATASETS = [
 ]
 
 
-def _split_and_scale(X, y, seed):
+def _split_and_scale(X, y, seed, test=None):
     """Same 80/20 split + StandardScaler/target-standardization as run_experiment()
-    in forward_once_regression_multiple_optimized_LR.py, but with a run-specific seed."""
-    rng = np.random.default_rng(seed)
-    idx = rng.permutation(len(X))
-    n_test = int(len(X) * SPLIT)
-    X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
-    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    in forward_once_regression_multiple.py, but with a run-specific seed. With ``test=(X_te, y_te)``
+    (UJIIndoorLoc) the given test set is used and the target is min-max scaled to [0, 1] on the training data."""
+    if test is None:
+        rng = np.random.default_rng(seed)
+        idx = rng.permutation(len(X))
+        n_test = int(len(X) * SPLIT)
+        X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
+        X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    else:
+        X_tr, y_tr = X, y
+        X_te, y_te = test
 
     sc = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
     X_te = sc.transform(X_te)
-    ym = y_tr.mean()
-    ys = y_tr.std() + 1e-8
+    if test is None:
+        ym = y_tr.mean()
+        ys = y_tr.std() + 1e-8
+    else:
+        ym = y_tr.min()
+        ys = y_tr.max() - y_tr.min() + 1e-8
     y_trs = (y_tr - ym) / ys
     y_tes = (y_te - ym) / ys
     return X_tr, y_trs, X_te, y_tes, ym, ys
@@ -113,7 +122,7 @@ def _load_model(dname, oname, mode, seed):
     return model
 
 
-def run_once(mode, model, X, y, seed):
+def run_once(mode, model, X, y, seed, test=None):
     """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE) on the original target scale.
     
     Args:
@@ -130,7 +139,7 @@ def run_once(mode, model, X, y, seed):
         return None, None
     
     split_seed = seed
-    X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed)
+    X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed, test=test)
 
     pred = np.array([model.predict(x) for x in X_te]) * ys + ym
     true = y_tes * ys + ym
@@ -169,7 +178,7 @@ def main(args):
                     model = _load_model(dname, oname, mode, seed)
                     if model is None:
                         continue
-                    mae, rmse = run_once(mode, model, X, y, seed)
+                    mae, rmse = run_once(mode, model, X, y, seed, test=uji_test(dname, oname))
                     if mae is not None:
                         print(f"  [{mode}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                         list_mae.append(mae)

@@ -36,7 +36,7 @@ from forward_progr_res_reg import (
     SEED, SPLIT, AdamRegressor, ForwardOnceRegressor,
     load_airfoil, load_appliances_energy, load_auto_mpg, load_bike_sharing, load_california_housing,
     load_concrete, load_diabetes, load_energy_efficiency, load_machine_tool_wear, load_superconductivity,
-    load_uji_indoor_loc, load_wine_quality)
+    load_uji_indoor_loc, load_wine_quality, uji_test)
 
 MODELS_DIR = "trained_models"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots",
@@ -87,18 +87,28 @@ def load_checkpoint(tag: str, suffix: str):
         return pickle.load(f)
 
 
-def fit_test(X, y) -> dict:
-    """The fit / test split of run_experiment: seeded 80/20, features and target standardised on the fit split."""
-    rng = np.random.default_rng(SEED)
-    idx = rng.permutation(len(X))
-    n_test = int(len(X) * SPLIT)
-    X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
-    X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+def fit_test(X, y, test=None) -> dict:
+    """The fit / test split of run_experiment: seeded 80/20, features and target standardised on the fit split.
+    With ``test`` (UJIIndoorLoc): trainingData.csv is the fit split, validationData.csv the test split, and the
+    target is min-max scaled to [0, 1] on the fit split."""
+    if test is None:
+        rng = np.random.default_rng(SEED)
+        idx = rng.permutation(len(X))
+        n_test = int(len(X) * SPLIT)
+        X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
+        X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
+    else:
+        X_tr, y_tr = X, y
+        X_te, y_te = test
     sc = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
     X_te = sc.transform(X_te)
-    ym = y_tr.mean()
-    ys = y_tr.std() + 1e-8
+    if test is None:
+        ym = y_tr.mean()
+        ys = y_tr.std() + 1e-8
+    else:
+        ym = y_tr.min()
+        ys = y_tr.max() - y_tr.min() + 1e-8
     return {"fit": (X_tr, (y_tr - ym) / ys), "test": (X_te, (y_te - ym) / ys)}
 
 
@@ -123,7 +133,7 @@ def run(dname, oname, X_all, y_all) -> list:
     if not any(models.values()):
         print(f"[skip] {tag}: no checkpoints in {MODELS_DIR}/")
         return []
-    splits = fit_test(X_all, y_all)
+    splits = fit_test(X_all, y_all, test=uji_test(dname, oname))
     print(f"\ndataset={tag}  " + "  ".join(f"n_{k}={len(v[0])}" for k, v in splits.items()))
 
     fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
