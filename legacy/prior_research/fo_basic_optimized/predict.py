@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from legacy.fo_basic_optimized.forward_once_regression_multiple_optimized_LR import (
+from legacy.prior_research.fo_basic_optimized.forward_once_regression_multiple_optimized_LR import (
     SEED, MAX_EP, SPLIT, MODELS_DIR,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,

@@ -6,7 +6,7 @@ Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landsca
 import numpy as np
 import matplotlib.pyplot as plt
 
-from common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, GREEN, load_data, save,
+from legacy.ff_residual_goodness_landscape_opt.plotting.common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, GREEN, load_data, save,
                     set_weights, setup_style, train_cascade, TAG)
 
 LEVEL = 0

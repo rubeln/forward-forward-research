@@ -15,8 +15,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
-from common import BLUE, CFG, FIG_W, GREEN, ORANGE, TAG, load_data, save, setup_style, train_cascade
-from model import layer_norm
+from legacy.ff_residual_goodness_landscape_opt.plotting.common import BLUE, CFG, FIG_W, GREEN, ORANGE, TAG, load_data, save, setup_style, train_cascade
+from legacy.ff_residual_goodness_landscape_opt.model import layer_norm
 
 
 EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros

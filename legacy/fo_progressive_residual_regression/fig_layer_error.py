@@ -32,7 +32,7 @@ from sklearn.preprocessing import StandardScaler
 
 # The checkpoints were pickled from forward_progr_res_reg.py run as __main__, so pickle resolves the classes
 # from this module's globals (fo_basic/fig_layer_error.py relies on the same mechanism).
-from forward_progr_res_reg import (
+from legacy.fo_progressive_residual_regression.forward_progr_res_reg import (
     SEED, SPLIT, AdamRegressor, ForwardOnceRegressor,
     load_airfoil, load_appliances_energy, load_auto_mpg, load_bike_sharing, load_california_housing,
     load_concrete, load_diabetes, load_energy_efficiency, load_machine_tool_wear, load_superconductivity,

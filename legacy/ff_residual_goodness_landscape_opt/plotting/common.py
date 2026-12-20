@@ -23,9 +23,9 @@ PROJECT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots")
 sys.path.insert(0, PROJECT)
 
-from generate_data import SEED  # noqa: E402
-from model import LR_FLOOR, ResidualGoodnessFF  # noqa: E402
-from train import advance, freeze_layer  # noqa: E402
+from legacy.ff_residual_goodness_landscape_opt.generate_data import SEED  # noqa: E402
+from legacy.ff_residual_goodness_landscape_opt.model import LR_FLOOR, ResidualGoodnessFF  # noqa: E402
+from legacy.ff_residual_goodness_landscape_opt.train import advance, freeze_layer  # noqa: E402
 
 TAG = "Diabetes_Progress"
 CFG = dict(hidden=(64, 32, 16), n_bumps=16, n_grid=41, sharpness=4.0, weight_decay=1.0,

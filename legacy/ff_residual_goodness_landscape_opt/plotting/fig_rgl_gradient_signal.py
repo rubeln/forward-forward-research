@@ -13,9 +13,9 @@ import copy
 import numpy as np
 import matplotlib.pyplot as plt
 
-from common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, TAG, load_data, make_model, save,
+from legacy.ff_residual_goodness_landscape_opt.plotting.common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, TAG, load_data, make_model, save,
                     set_weights, setup_style, train_cascade, train_layer_logged)
-from generate_data import SEED
+from legacy.ff_residual_goodness_landscape_opt.generate_data import SEED
 
 LEVEL = 0
 

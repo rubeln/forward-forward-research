@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+import legacy.adam_local_residual_cascade.model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 OUT_DIR = "results_comparison_adam"
 MODELS_DIR = "trained_models"

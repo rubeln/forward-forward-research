@@ -26,7 +26,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
 from datasets import DATASETS, SEED, iter_outputs, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+import legacy.adam_local_residual_cascade.model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 MODELS_DIR = "trained_models"
 MODE = "adam"

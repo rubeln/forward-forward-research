@@ -25,8 +25,8 @@ import pickle
 import numpy as np
 import pandas as pd
 
-from generate_data import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+from legacy.ff_residual_goodness_landscape_opt.generate_data import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
+import legacy.ff_residual_goodness_landscape_opt.model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"

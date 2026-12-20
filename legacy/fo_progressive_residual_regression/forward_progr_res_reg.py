@@ -40,7 +40,7 @@ import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
 
-from perf_tracker import PerfRun, count_flops, peak_bytes
+from legacy.fo_progressive_residual_regression.perf_tracker import PerfRun, count_flops, peak_bytes
 
 # ─── Seed & Hyperparameters ──────────────────────────────────────────────────
 

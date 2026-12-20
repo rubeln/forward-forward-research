@@ -13,7 +13,7 @@ Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landsca
 import numpy as np
 import matplotlib.pyplot as plt
 
-from common import (BLUE, CFG, FIG_W, SKY, VERMILION, TAG, load_data, save, setup_style,
+from legacy.ff_residual_goodness_landscape_opt.plotting.common import (BLUE, CFG, FIG_W, SKY, VERMILION, TAG, load_data, save, setup_style,
                     train_cascade)
 
 OVERFIT = dict(lr=1e-2, weight_decay=0.0, epochs=200)

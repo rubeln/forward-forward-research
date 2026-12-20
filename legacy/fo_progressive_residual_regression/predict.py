@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
-from forward_progr_res_reg import (
+from legacy.fo_progressive_residual_regression.forward_progr_res_reg import (
     SEED, MAX_EP, SPLIT, MODELS_DIR, seed_list, seed_suffix,
     ForwardOnceRegressor, AdamRegressor,
     load_california_housing, load_diabetes, load_energy_efficiency,

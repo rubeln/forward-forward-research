@@ -25,8 +25,8 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-from generate_data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+from legacy.ff_residual_goodness_landscape_opt.generate_data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test
+import legacy.ff_residual_goodness_landscape_opt.model as _model  # noqa: F401  - required so pickle can resolve the model class
 
 MODELS_DIR = "trained_models"
 MODE = "forward_forward"

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 
-from legacy.ff_playground.src.utils.datasets import get_output_names, load_raw_dataset
+from legacy.prior_research.ff_playground.src.utils.datasets import get_output_names, load_raw_dataset
 
 np.set_printoptions(precision=3, suppress=True)
 import random

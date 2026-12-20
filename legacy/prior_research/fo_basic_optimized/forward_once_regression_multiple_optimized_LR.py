@@ -31,7 +31,7 @@ import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
 
-from legacy.fo_basic_optimized.perf_tracker import PerfRun, count_flops, peak_bytes
+from legacy.prior_research.fo_basic_optimized.perf_tracker import PerfRun, count_flops, peak_bytes
 
 # ─── Seed & Hyperparameter ──────────────────────────────────────────────────
 

@@ -37,9 +37,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from generate_data import DATA_DIR, DATASETS, SEED, seed_list, seed_suffix
-from model import ResidualGoodnessFF
-from perf_tracker import PerfRun, count_flops, peak_bytes
+from legacy.ff_residual_goodness_landscape_opt.generate_data import DATA_DIR, DATASETS, SEED, seed_list, seed_suffix
+from legacy.ff_residual_goodness_landscape_opt.model import ResidualGoodnessFF
+from legacy.ff_residual_goodness_landscape_opt.perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
 EPOCHS = 100             # per layer

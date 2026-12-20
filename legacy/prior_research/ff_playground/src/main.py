@@ -9,11 +9,11 @@ import torch
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from legacy.ff_playground.src.utils.networkmodel import *
-from legacy.ff_playground.src.utils.training_modes import *
+from legacy.prior_research.ff_playground.src.utils.networkmodel import *
+from legacy.prior_research.ff_playground.src.utils.training_modes import *
 from torch.utils.data import DataLoader
-from legacy.ff_playground.src.utils.datasets import get_approach_name, get_output_names
-from legacy.ff_playground.src.utils.dataset_lr import get_dataset_lr
+from legacy.prior_research.ff_playground.src.utils.datasets import get_approach_name, get_output_names
+from legacy.prior_research.ff_playground.src.utils.dataset_lr import get_dataset_lr
 
 
 def get_dataLoaders(neuralnet=None, number_posneg=5, **config, ):

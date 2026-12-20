@@ -27,7 +27,7 @@ import pandas as pd
 import torch
 from sklearn.preprocessing import StandardScaler
 
-from legacy.ff_score_matching_n_density_gradient.score_matching_density_gradient import (
+from legacy.prior_research.ff_score_matching_n_density_gradient.score_matching_density_gradient import (
     SEED, SPLIT, MODELS_DIR, DATASETS, INFER_STEPS, INFER_LR, INFER_NOISE_SCALE, INFER_INIT,
     build_model, predict_gradient_ascent, init_y0,
 )

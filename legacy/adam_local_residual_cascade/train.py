@@ -32,8 +32,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from datasets import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
-from model import AdamResidualCascade
-from perf_tracker import PerfRun, count_flops, peak_bytes
+from legacy.adam_local_residual_cascade.model import AdamResidualCascade
+from legacy.adam_local_residual_cascade.perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
 EPOCHS = 200
