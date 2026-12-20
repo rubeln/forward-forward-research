@@ -47,10 +47,14 @@ def load_model(tag: str, seed: int):
 
 
 def evaluate(net, X, y, seed: int, test=None):
+    """(MAE, RMSE) on the original target scale; for UJIIndoorLoc (``test`` given) on the min-max scaled [0, 1]
+    target scale instead (error / training range, as in the FFR paper, arXiv:2606.03927 Table 2), not in metres."""
     _, _, X_te, y_te_std, ym, ys = split_and_scale(X, y, seed, test=test)
     pred = net.predict(X_te) * ys + ym
     true = y_te_std * ys + ym
     err = pred - true
+    if test is not None:
+        err = err / ys
     return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
 
 

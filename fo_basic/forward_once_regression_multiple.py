@@ -25,7 +25,7 @@ Plots:  results_plots/<dataset>_<output>_mse.png
 Dependencies:
     pip install numpy scikit-learn matplotlib pandas openpyxl xlrd
 
-Local data: Machine Tool Wear reads ../legacy/ff_playground/src/datasets_csv/machine_tool_wear.csv,
+Local data: Machine Tool Wear reads ../legacy/prior_research/ff_playground/src/datasets_csv/machine_tool_wear.csv,
 UJIIndoorLoc reads ../datasets/UJIIndoorLoc/trainingData.csv.
 """
 
@@ -71,7 +71,7 @@ MODELS_DIR = "trained_models"  # Directory to save the final-epoch models
 PROJECT   = "fo_basic"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "ff_playground", "src",
+MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "prior_research", "ff_playground", "src",
                                      "datasets_csv", "machine_tool_wear.csv")
 UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
 UJI_TEST_CSV          = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")

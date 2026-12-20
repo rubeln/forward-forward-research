@@ -116,7 +116,9 @@ def _load_model(dname, oname, seed):
 
 def run_once(model, X, y, seed, test=None):
     """Evaluate the model trained with `seed` on the test split of that same seed,
-    returning (mae, rmse, pred, true) on the original target scale."""
+    returning (mae, rmse, pred, true). pred / true are on the original target scale, mae / rmse too, except
+    for UJIIndoorLoc (``test`` given), where mae / rmse are on the min-max scaled [0, 1] target scale (error divided
+    by the training range, as in the FFR paper, arXiv:2606.03927 Table 2) instead of in metres."""
     if model is None:
         return None, None, None, None
 
@@ -124,6 +126,8 @@ def run_once(model, X, y, seed, test=None):
     pred = model.predict(X_te) * ys + ym
     true = y_tes * ys + ym
     err = pred - true
+    if test is not None:
+        err = err / ys
     mae = float(np.mean(np.abs(err)))
     rmse = float(np.sqrt(np.mean(err ** 2)))
     return mae, rmse, pred, true

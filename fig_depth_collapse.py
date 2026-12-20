@@ -2,7 +2,7 @@
 
 Reads only existing outputs, no training:
   - spectra:  plots/spectrum_ffda, plots/spectrum_ff_res_distance_aware_neg_sampling,
-              plots/spectrum_fo_basic (forward_once and adam rows, trained state),
+              plots/spectrum_fo_basic (adam rows, trained state),
               plots/ff_residual_goodness_landscape/fig_rgl_spectrum_summary.csv
   - ratios:   plots/layer1_error_ratio/layer1_error_ratio.csv (error_ratio = MSE^(1)/MSE^(L), test split)
 
@@ -37,24 +37,21 @@ SPECTRA = {
     "FF-ResDA": (os.path.join(PLOTS, "spectrum_ff_res_distance_aware_neg_sampling", "summary.csv"),
                  "ff_res_distance_aware"),
     "FF-RGL": (os.path.join(PLOTS, "ff_residual_goodness_landscape", "fig_rgl_spectrum_summary.csv"), None),
-    "FO-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "forward_once"),
     "Adam-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "adam"),
 }
 RATIO_CSV = os.path.join(PLOTS, "layer1_error_ratio", "layer1_error_ratio.csv")
-RATIO_ORDER = ["Adam-Base", "Adam-ResC", "Adam-ResC+", "FO-Base", "FO-ResC", "FO-ResC+",
-               "FF-Base", "FF-ResDA", "FF-RGL", "FF-RGL+"]
+RATIO_ORDER = ["Adam-Base", "FF-Base", "FF-ResDA", "FF-RGL"]
 
 # Values printed in Table tab:exp-spectrum of the thesis, for comparison only.
 TABLE_RANK = {"FF-Base": (16.8, 11.7, 6.4), "FF-ResDA": (10.6, 6.3, 4.9), "FF-RGL": (7.4, 9.3, 7.8)}
 
 # Okabe-Ito palette, as in fig_spectrum.py
-BLUE, ORANGE, GREEN, PINK, GREY = "#0072B2", "#E69F00", "#009E73", "#CC79A7", "0.45"
-FAMILY_COLOR = {"FF": BLUE, "FO": ORANGE, "Adam": GREEN}
+BLUE, ORANGE, GREEN, GREY = "#0072B2", "#E69F00", "#009E73", "0.45"
+FAMILY_COLOR = {"FF": BLUE, "Adam": GREEN}
 RANK_STYLE = {
     "FF-Base": dict(color=BLUE, ls="-", marker="o"),
     "FF-ResDA": dict(color=ORANGE, ls="-", marker="s"),
     "FF-RGL": dict(color=GREEN, ls="-", marker="^"),
-    "FO-Base": dict(color=PINK, ls="--", marker="D"),
     "Adam-Base": dict(color=GREY, ls=":", marker="v"),
 }
 
@@ -77,7 +74,9 @@ def load_ratios():
     out = collections.defaultdict(list)
     with open(RATIO_CSV, newline="") as f:
         for r in csv.DictReader(f):
-            out[r["method"]].append((r["dataset"], r["kind"], float(r["error_ratio"])))
+            v = float(r["error_ratio"])
+            if not math.isnan(v):                   # "n/a" cells of fig_layer1_share.py (different data)
+                out[r["method"]].append((r["dataset"], r["kind"], v))
     return out
 
 

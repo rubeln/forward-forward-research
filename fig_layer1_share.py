@@ -9,14 +9,14 @@ better than the full network (later layers raise the test error).
 
 Reads the ``summary.csv`` files written by ``*/fig_layer_error.py`` (no models are loaded; run those first).
 How "error at layer l" is measured depends on the method (see the docstring of each fig_layer_error.py):
-  * residual cascades (Adam / Forward-Once local cascade, RGL, residual Distance-Aware FF, progressive):
-    the cascade truncated after layer l;
-  * probe methods (Forward-Once / Adam basic, Distance-Aware FF): a ridge probe on the activations of
+  * residual cascades (RGL, residual Distance-Aware FF): the cascade truncated after layer l;
+  * probe methods (Adam basic, Distance-Aware FF): a ridge probe on the activations of
     layer l alone, compared with the network's own output.
 
 The ratio itself needs no baseline, but the cascades' layer 0 (the training-mean predictor) is used as a
 data check: a method whose mean-predictor MSE on a dataset disagrees with the other cascades did not see the
-same data (e.g. a synthetic fallback instead of the real UCI file) and is reported as n/a.
+same data (e.g. a synthetic fallback instead of the real UCI file) and is reported as n/a. With only two
+cascades left, the reference is their average, so a disagreement marks both as n/a.
 
 Usage (from the repo root):  .venv/bin/python fig_layer1_share.py
 Output: plots/layer1_error_ratio/layer1_error_ratio.pdf (heatmap) and layer1_error_ratio.csv (all numbers)
@@ -41,15 +41,9 @@ OUT_DIR = os.path.join(PLOTS, "layer1_error_ratio")
 # (summary folder, method key in the csv, column label, kind); kind "probe" or "cascade"
 METHODS = [
     ("layer_error_fo_basic", "adam", "Adam-Base", "probe"),
-    ("layer_error_fo_progressive_residual_regression", "adam", "Adam-ResC", "cascade"),
-    ("layer_error_adam_local_residual_cascade", "adam", "Adam-ResC+", "cascade"),
-    ("layer_error_fo_basic", "forward_once", "FO-Base", "probe"),
-    ("layer_error_fo_progressive_residual_regression", "forward_once", "FO-ResC", "cascade"),
-    ("layer_error_fo_local_residual_cascade", "forward_once", "FO-ResC+", "cascade"),
     ("layer_error_ffda", "ff_distance_aware", "FF-Base", "probe"),
     ("layer_error_ff_res_distance_aware_neg_sampling", "ff_res_distance_aware", "FF-ResDA", "cascade"),
     ("layer_error_ff_residual_goodness_landscape", "forward_forward", "FF-RGL", "cascade"),
-    ("layer_error_ff_residual_goodness_landscape_opt", "forward_forward", "FF-RGL+", "cascade"),
 ]
 # Diverging blue <-> red around ratio 1 on a log scale (dataviz palette: blue 700 / 400, neutral gray, red;
 # the dark red end is not part of the palette). Cells outside [1/CLIP, CLIP] are drawn at the end colour, hatched.

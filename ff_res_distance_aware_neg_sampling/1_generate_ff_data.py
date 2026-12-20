@@ -111,7 +111,7 @@ def _fetch(url: str) -> bytes:
 
 # Local datasets, resolved relative to this project folder (not the working directory)
 _HERE = os.path.dirname(os.path.abspath(__file__))
-MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "ff_playground", "src",
+MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "prior_research", "ff_playground", "src",
                                      "datasets_csv", "machine_tool_wear.csv")
 UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
 UJI_TEST_CSV = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")

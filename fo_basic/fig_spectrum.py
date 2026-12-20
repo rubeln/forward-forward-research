@@ -1,12 +1,12 @@
-"""Covariance spectrum of each hidden layer of the Forward-Once and Adam regressors: trained vs. untrained.
+"""Covariance spectrum of each hidden layer of the Adam regressor of fo_basic: trained vs. untrained.
 
-Loads the trained checkpoints ``trained_models/<dname>_<oname>_{forward_once,adam}.pkl`` and
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_adam.pkl`` (the Forward-Once checkpoints are not used) and
 forwards the standardised training split (same 80/20 split and seed as training). The data come
 from the loaders of forward_once_regression_multiple.py, the same ones the checkpoints were trained on.
 
 Per hidden layer the representation handed to the next layer is centred and the eigenvalues of its
-covariance are normalised to sum to one. For Forward-Once that representation is L2-normalised
-with a bias neuron; for Adam (no normalisation, plain bias vectors) it is the post-ReLU activation.
+covariance are normalised to sum to one. Adam has no normalisation and uses plain bias vectors, so
+that representation is the post-ReLU activation.
 The same network at its seeded initialisation (untrained) is drawn dotted as a reference.
 
 Prints (not part of the figure): effective rank, number of directions carrying 90 % / 99 % of the
@@ -15,8 +15,8 @@ format as ../ff_distance_aware_neg_sampling/fig_spectrum.py, so the two summarie
 directly.
 
 Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--datasets Diabetes,Airfoil]
-Output: ../plots/spectrum_fo_basic/<dname>_<oname>.pdf (Forward-Once), <dname>_<oname>_adam.pdf
-        (Adam) and summary.csv (one row per method/state/layer)
+Output: ../plots/spectrum_fo_basic/<dname>_<oname>_adam.pdf and summary.csv (one row per
+        method/state/layer)
 """
 
 import argparse
@@ -33,9 +33,9 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
 # The checkpoints were pickled from a script run as __main__, so pickle resolves
-# ForwardOnceRegressor from this module's globals (predict.py relies on the same mechanism).
+# AdamRegressor from this module's globals (predict.py relies on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, AdamRegressor, ForwardOnceRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
+    SEED, AdamRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
     load_california_housing, load_concrete, load_diabetes, load_energy_efficiency,
     load_superconductivity, load_wine_quality, relu, uji_test)
 from predict import _split_and_scale
@@ -73,30 +73,6 @@ def setup_style() -> None:
         "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
         "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
     })
-
-
-def representations(model, X):
-    """Raw activations h of every hidden layer and what each layer hands to the next one."""
-    ones = np.ones((len(X), 1))
-    A = np.append(X, ones, axis=1)
-    A = A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-8)
-    raw, handed = [], []
-    for W in model.W:
-        H = relu(A @ W)
-        B = np.append(H, ones, axis=1)
-        norm = np.linalg.norm(B, axis=1, keepdims=True) + 1e-8
-        raw.append(H)
-        handed.append(H / norm)
-        A = B / norm
-    return raw, handed
-
-
-def check_representations(model, X, raw) -> None:
-    """The vectorised forward pass must reproduce the model's own per-sample forward pass."""
-    for i in range(5):
-        acts = model._forward(X[i])[1]
-        for layer, H in enumerate(raw):
-            assert np.allclose(acts[layer], H[i]), (layer, i)
 
 
 def spectrum(R):
@@ -137,7 +113,6 @@ def check_representations_adam(model, X, raw) -> None:
 
 # method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
 METHODS = {
-    "forward_once": (ForwardOnceRegressor, representations, check_representations, "Forward-Once", ""),
     "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam", "_adam"),
 }
 

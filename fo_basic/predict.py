@@ -124,6 +124,8 @@ def _load_model(dname, oname, mode, seed):
 
 def run_once(mode, model, X, y, seed, test=None):
     """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE) on the original target scale.
+    For UJIIndoorLoc (``test`` given) they are on the min-max scaled [0, 1] target scale instead (error divided by
+    the training range, as in the FFR paper, arXiv:2606.03927 Table 2), not in metres.
     
     Args:
         mode: "forward_once" or "adam"
@@ -143,6 +145,8 @@ def run_once(mode, model, X, y, seed, test=None):
 
     pred = np.array([model.predict(x) for x in X_te]) * ys + ym
     true = y_tes * ys + ym
+    if test is not None:
+        return _mae_rmse(pred / ys, true / ys)
     return _mae_rmse(pred, true)
 
 

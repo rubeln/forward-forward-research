@@ -2,7 +2,8 @@
 
 For every CSV and every metric in it, one table is drawn (rows: datasets,
 columns: methods). FLOP counts are shown in millions, memory in kilobytes, and
-every number is rounded to at most 2 decimals. Output PNGs are written to
+every number is rounded to at most 2 decimals. Only the projects in ``PROJECT_LABELS`` get a column; other columns of
+the CSVs (moved projects, the Forward-Once part of fo_basic) are ignored. Output PNGs are written to
 ``comparisons/tables/``.
 """
 from pathlib import Path
@@ -46,15 +47,9 @@ CSV_SPECS = {
 # <project dir>_<variant> -> table column label
 PROJECT_LABELS = {
     "fo_basic_adam": "Adam-Base",
-    "fo_progressive_residual_regression_adam": "Adam-ResC",
-    "adam_local_residual_cascade_adam": "Adam-ResC+",
-    "fo_basic_forward": "FO-Base",
-    "fo_progressive_residual_regression_forward": "FO-ResC",
-    "fo_local_residual_cascade_forward": "FO-ResC+",
     "ff_distance_aware_neg_sampling_forward": "FF-Base",
     "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
     "ff_residual_goodness_landscape_forward": "FF-RGL",
-    "ff_residual_goodness_landscape_opt_forward": "FF-RGL+",
 }
 
 
@@ -69,8 +64,8 @@ def fmt(value):
 
 def build_table(df, suffix, divisor=1):
     order = {name: i for i, name in enumerate(PROJECT_LABELS)}
-    cols = sorted((c for c in df.columns[2:] if c.endswith("_" + suffix)),
-                  key=lambda c: order.get(c[: -len(suffix) - 1], len(order)))
+    cols = sorted((c for c in df.columns[2:] if c.endswith("_" + suffix) and c[: -len(suffix) - 1] in order),
+                  key=lambda c: order[c[: -len(suffix) - 1]])
     table = df[cols].apply(pd.to_numeric, errors="coerce") / divisor
     table.columns = [c[: -len(suffix) - 1] for c in cols]
     table.index = df["dataset"].str.replace("_", " ") + " (" + df["target"].str.replace("_", " ") + ")"
