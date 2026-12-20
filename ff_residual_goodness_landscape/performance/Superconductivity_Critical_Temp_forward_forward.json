@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Superconductivity",
+  "output": "Critical_Temp",
+  "mode": "forward_forward",
+  "architecture": "81(+16 bumps)->64->32->16",
+  "total_flops": 142551894143,
+  "total_matmul_flops": 84221759234,
+  "total_elementwise_flops": 58330134909,
+  "flops_train": 140744572500,
+  "flops_freeze": 701842635,
+  "flops_eval": 1105479008,
+  "inference_flops_per_sample": 189402,
+  "inference_matmul_flops_per_sample": 170454,
+  "n_params": 13424,
+  "param_bytes": 107392,
+  "optimizer_state_bytes": 214784,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 338904,
+  "serialized_model_bytes": 340244,
+  "data_bytes": 13948528,
+  "peak_train_step_bytes": 1496816,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 139500,
+  "batch_size": 32,
+  "wall_time_s": 36.471,
+  "rss_mb": 384.5,
+  "rss_growth_mb": 6.5,
+  "peak_rss_mb": 400.0,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 70728537445,
+      "elapsed_s": 16.748
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 119953352490,
+      "elapsed_s": 28.446
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 141446415135,
+      "elapsed_s": 36.319
+    }
+  ]
+}

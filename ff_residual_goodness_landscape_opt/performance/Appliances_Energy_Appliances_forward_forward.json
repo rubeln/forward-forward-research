@@ -1,0 +1,50 @@
+{
+  "project": "ff_residual_goodness_landscape_opt",
+  "dataset": "Appliances_Energy",
+  "output": "Appliances",
+  "mode": "forward_forward",
+  "architecture": "27(+16 bumps)->64->32->16",
+  "total_flops": 105022260608,
+  "total_matmul_flops": 45404761264,
+  "total_elementwise_flops": 59617499344,
+  "flops_train": 101662490700,
+  "flops_checkpoint": 1419976238,
+  "flops_freeze": 962583869,
+  "flops_eval": 977209800,
+  "inference_flops_per_sample": 177424,
+  "inference_matmul_flops_per_sample": 158358,
+  "n_params": 7488,
+  "param_bytes": 59904,
+  "optimizer_state_bytes": 119808,
+  "buffer_bytes": 17112,
+  "model_state_bytes": 196824,
+  "serialized_model_bytes": 198925,
+  "data_bytes": 4420640,
+  "peak_train_step_bytes": 1504848,
+  "peak_inference_bytes": 24848,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 129600,
+  "batch_size": 32,
+  "wall_time_s": 39.406,
+  "rss_mb": 247.9,
+  "rss_growth_mb": 24.0,
+  "peak_rss_mb": 263.6,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 49576100659,
+      "elapsed_s": 17.502
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 87746753511,
+      "elapsed_s": 30.326
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 104045050808,
+      "elapsed_s": 39.237
+    }
+  ]
+}

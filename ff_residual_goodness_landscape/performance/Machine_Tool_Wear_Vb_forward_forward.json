@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Machine_Tool_Wear",
+  "output": "Vb",
+  "mode": "forward_forward",
+  "architecture": "151(+16 bumps)->64->32->16",
+  "total_flops": 18429279856,
+  "total_matmul_flops": 12425980768,
+  "total_elementwise_flops": 6003299088,
+  "flops_train": 18216198000,
+  "flops_freeze": 90413809,
+  "flops_eval": 122668047,
+  "inference_flops_per_sample": 205082,
+  "inference_matmul_flops_per_sample": 186134,
+  "n_params": 21264,
+  "param_bytes": 170112,
+  "optimizer_state_bytes": 340224,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 527064,
+  "serialized_model_bytes": 528422,
+  "data_bytes": 2497664,
+  "peak_train_step_bytes": 1568496,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 13200,
+  "batch_size": 32,
+  "wall_time_s": 3.794,
+  "rss_mb": 377.4,
+  "rss_growth_mb": 7.2,
+  "peak_rss_mb": 376.5,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 9505321563,
+      "elapsed_s": 1.799
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 15569644246,
+      "elapsed_s": 2.959
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 18306611809,
+      "elapsed_s": 3.769
+    }
+  ]
+}

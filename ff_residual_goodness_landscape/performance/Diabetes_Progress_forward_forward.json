@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Diabetes",
+  "output": "Progress",
+  "mode": "forward_forward",
+  "architecture": "10(+16 bumps)->64->32->16",
+  "total_flops": 1736889741,
+  "total_matmul_flops": 707427116,
+  "total_elementwise_flops": 1029462625,
+  "flops_train": 1707822900,
+  "flops_freeze": 9686570,
+  "flops_eval": 19380271,
+  "inference_flops_per_sample": 173498,
+  "inference_matmul_flops_per_sample": 154550,
+  "n_params": 5472,
+  "param_bytes": 43776,
+  "optimizer_state_bytes": 87552,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 148056,
+  "serialized_model_bytes": 149387,
+  "data_bytes": 38896,
+  "peak_train_step_bytes": 1474304,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 2700,
+  "batch_size": 32,
+  "wall_time_s": 0.631,
+  "rss_mb": 270.1,
+  "rss_growth_mb": 0.0,
+  "peak_rss_mb": 295.0,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 785923690,
+      "elapsed_s": 0.267
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 1447244820,
+      "elapsed_s": 0.478
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 1717509470,
+      "elapsed_s": 0.62
+    }
+  ]
+}

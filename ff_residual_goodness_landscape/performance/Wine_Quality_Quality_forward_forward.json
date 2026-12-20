@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Wine_Quality",
+  "output": "Quality",
+  "mode": "forward_forward",
+  "architecture": "11(+16 bumps)->64->32->16",
+  "total_flops": 6802892834,
+  "total_matmul_flops": 2796659684,
+  "total_elementwise_flops": 4006233150,
+  "flops_train": 6697197500,
+  "flops_freeze": 35247520,
+  "flops_eval": 70447814,
+  "inference_flops_per_sample": 173722,
+  "inference_matmul_flops_per_sample": 154774,
+  "n_params": 5584,
+  "param_bytes": 44672,
+  "optimizer_state_bytes": 89344,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 150744,
+  "serialized_model_bytes": 152076,
+  "data_bytes": 153504,
+  "peak_train_step_bytes": 1474304,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 10500,
+  "batch_size": 32,
+  "wall_time_s": 2.545,
+  "rss_mb": 403.5,
+  "rss_growth_mb": 0.0,
+  "peak_rss_mb": 623.0,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 3087049140,
+      "elapsed_s": 1.185
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 5673839080,
+      "elapsed_s": 1.974
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 6732445020,
+      "elapsed_s": 2.529
+    }
+  ]
+}

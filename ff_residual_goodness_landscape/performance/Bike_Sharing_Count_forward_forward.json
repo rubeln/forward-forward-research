@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Bike_Sharing",
+  "output": "Count",
+  "mode": "forward_forward",
+  "architecture": "12(+16 bumps)->64->32->16",
+  "total_flops": 74471591670,
+  "total_matmul_flops": 30915192884,
+  "total_elementwise_flops": 43556398786,
+  "flops_train": 73316782000,
+  "flops_freeze": 385601370,
+  "flops_eval": 769208300,
+  "inference_flops_per_sample": 173946,
+  "inference_matmul_flops_per_sample": 154998,
+  "n_params": 5696,
+  "param_bytes": 45568,
+  "optimizer_state_bytes": 91136,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 153432,
+  "serialized_model_bytes": 154763,
+  "data_bytes": 1807416,
+  "peak_train_step_bytes": 1474304,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 114000,
+  "batch_size": 32,
+  "wall_time_s": 26.04,
+  "rss_mb": 243.1,
+  "rss_growth_mb": 8.8,
+  "peak_rss_mb": 295.0,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 33863524750,
+      "elapsed_s": 11.156
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 62122193116,
+      "elapsed_s": 20.044
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 73702383370,
+      "elapsed_s": 25.917
+    }
+  ]
+}

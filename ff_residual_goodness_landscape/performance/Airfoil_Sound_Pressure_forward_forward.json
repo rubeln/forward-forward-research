@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "Airfoil",
+  "output": "Sound_Pressure",
+  "mode": "forward_forward",
+  "architecture": "5(+16 bumps)->64->32->16",
+  "total_flops": 5914748038,
+  "total_matmul_flops": 2281072834,
+  "total_elementwise_flops": 3633675204,
+  "flops_train": 5817795200,
+  "flops_freeze": 31723731,
+  "flops_eval": 65229107,
+  "inference_flops_per_sample": 172378,
+  "inference_matmul_flops_per_sample": 153430,
+  "n_params": 4912,
+  "param_bytes": 39296,
+  "optimizer_state_bytes": 78592,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 134616,
+  "serialized_model_bytes": 135948,
+  "data_bytes": 72144,
+  "peak_train_step_bytes": 1474304,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 9600,
+  "batch_size": 32,
+  "wall_time_s": 2.244,
+  "rss_mb": 179.3,
+  "rss_growth_mb": 4.6,
+  "peak_rss_mb": 178.4,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 2647581537,
+      "elapsed_s": 1.031
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 4925334946,
+      "elapsed_s": 1.743
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 5849518931,
+      "elapsed_s": 2.228
+    }
+  ]
+}

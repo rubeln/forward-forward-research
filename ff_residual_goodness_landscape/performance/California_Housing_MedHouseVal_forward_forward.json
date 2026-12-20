@@ -1,0 +1,49 @@
+{
+  "project": "ff_residual_goodness_landscape",
+  "dataset": "California_Housing",
+  "output": "MedHouseVal",
+  "mode": "forward_forward",
+  "architecture": "8(+16 bumps)->64->32->16",
+  "total_flops": 85495833815,
+  "total_matmul_flops": 34083798656,
+  "total_elementwise_flops": 51412035159,
+  "flops_train": 84146362300,
+  "flops_freeze": 444983952,
+  "flops_eval": 904487563,
+  "inference_flops_per_sample": 173050,
+  "inference_matmul_flops_per_sample": 154102,
+  "n_params": 5248,
+  "param_bytes": 41984,
+  "optimizer_state_bytes": 83968,
+  "buffer_bytes": 16728,
+  "model_state_bytes": 142680,
+  "serialized_model_bytes": 144012,
+  "data_bytes": 1486080,
+  "peak_train_step_bytes": 1474304,
+  "peak_inference_bytes": 24816,
+  "active_depth": 3,
+  "epochs_per_layer": 100,
+  "n_updates": 135300,
+  "batch_size": 32,
+  "wall_time_s": 30.953,
+  "rss_mb": 239.1,
+  "rss_growth_mb": 8.4,
+  "peak_rss_mb": 295.0,
+  "progress": [
+    {
+      "layer": 1,
+      "cumulative_flops": 38543918724,
+      "elapsed_s": 13.266
+    },
+    {
+      "layer": 2,
+      "cumulative_flops": 71259163784,
+      "elapsed_s": 23.782
+    },
+    {
+      "layer": 3,
+      "cumulative_flops": 84591346252,
+      "elapsed_s": 30.808
+    }
+  ]
+}
