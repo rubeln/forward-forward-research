@@ -24,8 +24,8 @@ FF-Base,probe,Energy_Efficiency_Cooling_Load,3,0.09503,0.09496,1.0007
 FF-Base,probe,Energy_Efficiency_Heating_Load,3,0.07754,0.07575,1.0236
 FF-Base,probe,Machine_Tool_Wear_Vb,3,0.13559,0.10885,1.2457
 FF-Base,probe,Superconductivity_Critical_Temp,3,0.26577,0.24658,1.0778
-FF-Base,probe,UJIIndoorLoc_Latitude,3,0.01525,0.44688,0.0341
-FF-Base,probe,UJIIndoorLoc_Longitude,3,0.02106,1.35633,0.0155
+FF-Base,probe,UJIIndoorLoc_Latitude,3,0.01534,0.01095,1.4009
+FF-Base,probe,UJIIndoorLoc_Longitude,3,0.02099,0.00889,2.3611
 FF-Base,probe,Wine_Quality_Quality,3,0.61345,0.62276,0.9851
 FF-ResDA,cascade,Airfoil_Sound_Pressure,3,0.32128,0.3147,1.0209
 FF-ResDA,cascade,Appliances_Energy_Appliances,3,0.82804,0.82015,1.0096

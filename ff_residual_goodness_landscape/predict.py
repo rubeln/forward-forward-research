@@ -8,7 +8,7 @@ that split's training portion, and MAE/RMSE are computed on the held-out part
 after de-normalising back to the original target scale.  Seed ``SEED`` is the
 base run (``<tag>_forward_forward.pkl``); further seeds use ``..._s<seed>.pkl``.
 
-Output: ``results/<Dataset>_<Target>_metrics_forward_once.csv`` with one row
+Output: ``results/<Dataset>_<Target>_metrics_forward_forward.csv`` with one row
 per seed plus a ``mean`` and a ``std`` row (sample std over the seeds).
 
 Usage:
@@ -31,7 +31,7 @@ import model as _model  # noqa: F401  - required so pickle can resolve the model
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
 MODE = "forward_forward"  # model file-name suffix (matches train.py)
-SAVE_MODE = "forward_once"  # metrics suffix expected by compare_algorithms.py
+SAVE_MODE = "forward_forward"  # metrics suffix expected by compare_algorithms.py
 N_SEEDS = 5
 
 
