@@ -17,33 +17,33 @@
   "optimizer_state_bytes": 118016,
   "buffer_bytes": 16728,
   "model_state_bytes": 193752,
-  "serialized_model_bytes": 195084,
+  "serialized_model_bytes": 195225,
   "data_bytes": 4420640,
-  "peak_train_step_bytes": 1474304,
-  "peak_inference_bytes": 24816,
+  "peak_train_step_bytes": 1474360,
+  "peak_inference_bytes": 24912,
   "active_depth": 3,
   "epochs_per_layer": 100,
   "n_updates": 129300,
   "batch_size": 32,
-  "wall_time_s": 29.56,
-  "rss_mb": 254.7,
-  "rss_growth_mb": 31.7,
-  "peak_rss_mb": 256.9,
+  "wall_time_s": 39.92,
+  "rss_mb": 231.7,
+  "rss_growth_mb": 33.5,
+  "peak_rss_mb": 233.5,
   "progress": [
     {
       "layer": 1,
       "cumulative_flops": 44310527975,
-      "elapsed_s": 12.949
+      "elapsed_s": 16.311
     },
     {
       "layer": 2,
       "cumulative_flops": 79312954990,
-      "elapsed_s": 23.062
+      "elapsed_s": 29.973
     },
     {
       "layer": 3,
       "cumulative_flops": 93922886725,
-      "elapsed_s": 29.421
+      "elapsed_s": 39.611
     }
   ]
 }

@@ -4,7 +4,8 @@ Loads the checkpoint ``trained_models/<dname>_<oname>_forward_forward.pkl`` (no 
 the fit / validation / test split of the training run: seeded 80/20 split, validation carved from the training portion with seed SEED + 1 (as generate_data.py). The model is a residual
 cascade whose prediction is the sum of the per-layer predictions, so the error at layer l is the
 MSE (standardised target) of the cascade truncated after layer l, via ``depth_profile``. Layer 0
-is the constant-zero prediction (the training mean), i.e. the MSE before any layer contributed.
+is the training-mean predictor (the mean of the training portion's target, fit and validation together),
+i.e. the MSE before any layer contributed.
 The layer count the checkpoint uses at inference (chosen on the validation split) is marked.
 
 Usage (from this folder):  ../../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
@@ -90,9 +91,11 @@ def run(dname, oname, X_all, y_all) -> list:
     fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
     x = np.arange(n_layers + 1)
     rows = []
+    # UJI's target is min-max scaled, so zero is the training minimum, not the training mean
+    mu = float(np.mean(np.concatenate([splits["fit"][1], splits["val"][1]])))
     for name, color, ls, marker, label in SPLITS:
         X, y = splits[name]
-        mse = np.concatenate(([float(np.mean(y ** 2))], net.depth_profile(X, y)))
+        mse = np.concatenate(([float(np.mean((y - mu) ** 2))], net.depth_profile(X, y)))
         ax.plot(x, mse, color=color, ls=ls, marker=marker, ms=3, label=label)
         for layer, v in enumerate(mse):
             rows.append(dict(method=MODE, dataset=tag, split=name, layer=layer, mse=round(float(v), 5)))

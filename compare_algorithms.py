@@ -35,7 +35,7 @@ KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superc
                   "Concrete", "Airfoil", "Wine_Quality", "Bike_Sharing", "Auto_MPG",
                   "Appliances_Energy", "Machine_Tool_Wear", "UJIIndoorLoc")
 # project columns in output order (<dir>_<variant>); unlisted projects go last
-PROJECT_ORDER = ("fo_basic_adam", "ff_distance_aware_neg_sampling_forward", "ff_residual_goodness_landscape_forward")
+PROJECT_ORDER = ("fo_basic_adam", "ff_mse_forward", "ff_residual_goodness_landscape_forward")
 
 # output file -> [(column in performance_summary.csv, fallback column)]
 PERF_TABLES = {

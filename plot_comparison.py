@@ -47,7 +47,7 @@ CSV_SPECS = {
 # <project dir>_<variant> -> table column label
 PROJECT_LABELS = {
     "fo_basic_adam": "Adam-Base",
-    "ff_distance_aware_neg_sampling_forward": "FF-Base",
+    "ff_mse_forward": "FF-MSE",
     "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
     "ff_residual_goodness_landscape_forward": "FF-RGL",
 }

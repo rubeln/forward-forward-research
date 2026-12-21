@@ -1,5 +1,5 @@
 method,n,median,geo_mean,n_above_1_5,n_below_1
 Adam-Base,14,1.766,2.114,7,4
-FF-Base,14,1.021,0.606,0,4
-FF-ResDA,12,1.028,1.071,0,1
-FF-RGL,12,1.366,1.578,5,2
+FF-MSE,14,1.227,1.319,4,6
+FF-ResDA,14,1.027,1.063,0,1
+FF-RGL,14,1.167,1.48,5,2

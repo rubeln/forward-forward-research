@@ -44,13 +44,13 @@ ff_res_distance_aware,Superconductivity_Critical_Temp,layer 1,0.26987,0.26577
 ff_res_distance_aware,Superconductivity_Critical_Temp,layer 2,0.26192,0.25937
 ff_res_distance_aware,Superconductivity_Critical_Temp,layer 3,0.25941,0.25856
 ff_res_distance_aware,UJIIndoorLoc_Latitude,mean,0.06102,0.08033
-ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 1,0.75103,0.30989
-ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 2,0.76263,0.31079
-ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 3,0.76561,0.3183
+ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 1,0.00352,0.01534
+ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 2,0.00332,0.01533
+ff_res_distance_aware,UJIIndoorLoc_Latitude,layer 3,0.0033,0.01516
 ff_res_distance_aware,UJIIndoorLoc_Longitude,mean,0.09985,0.1223
-ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 1,0.79933,1.01104
-ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 2,0.80659,1.0109
-ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 3,0.80656,1.01421
+ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 1,0.00291,0.02099
+ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 2,0.00282,0.02082
+ff_res_distance_aware,UJIIndoorLoc_Longitude,layer 3,0.00281,0.0207
 ff_res_distance_aware,Wine_Quality_Quality,mean,1.0,0.91002
 ff_res_distance_aware,Wine_Quality_Quality,layer 1,0.60167,0.62788
 ff_res_distance_aware,Wine_Quality_Quality,layer 2,0.59048,0.61921

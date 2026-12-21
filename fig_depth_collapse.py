@@ -1,7 +1,7 @@
 """Effective rank per layer and MSE^(1)/MSE^(L) for all training methods (thesis Section 4.2, Table tab:exp-spectrum).
 
 Reads only existing outputs, no training:
-  - spectra:  plots/spectrum_ffda, plots/spectrum_ff_res_distance_aware_neg_sampling,
+  - spectra:  plots/spectrum_ff_mse, plots/spectrum_ff_res_distance_aware_neg_sampling,
               plots/spectrum_fo_basic (adam rows, trained state),
               plots/ff_residual_goodness_landscape/fig_rgl_spectrum_summary.csv
   - ratios:   plots/layer1_error_ratio/layer1_error_ratio.csv (error_ratio = MSE^(1)/MSE^(L), test split)
@@ -33,23 +33,23 @@ OUT_DIR = os.path.join(PLOTS, "depth_collapse")
 
 SPECTRA = {
     # method label: (csv, value of the "method" column or None if the file has none)
-    "FF-Base": (os.path.join(PLOTS, "spectrum_ffda", "summary.csv"), "ff_distance_aware"),
+    "FF-MSE": (os.path.join(PLOTS, "spectrum_ff_mse", "summary.csv"), "ff_mse"),
     "FF-ResDA": (os.path.join(PLOTS, "spectrum_ff_res_distance_aware_neg_sampling", "summary.csv"),
                  "ff_res_distance_aware"),
     "FF-RGL": (os.path.join(PLOTS, "ff_residual_goodness_landscape", "fig_rgl_spectrum_summary.csv"), None),
     "Adam-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "adam"),
 }
 RATIO_CSV = os.path.join(PLOTS, "layer1_error_ratio", "layer1_error_ratio.csv")
-RATIO_ORDER = ["Adam-Base", "FF-Base", "FF-ResDA", "FF-RGL"]
+RATIO_ORDER = ["Adam-Base", "FF-MSE", "FF-ResDA", "FF-RGL"]
 
-# Values printed in Table tab:exp-spectrum of the thesis, for comparison only.
-TABLE_RANK = {"FF-Base": (16.8, 11.7, 6.4), "FF-ResDA": (10.6, 6.3, 4.9), "FF-RGL": (7.4, 9.3, 7.8)}
+# Values printed in Table tab:exp-spectrum of the thesis, for comparison only (no entry for FF-MSE).
+TABLE_RANK = {"FF-ResDA": (10.6, 6.3, 4.9), "FF-RGL": (7.4, 9.3, 7.8)}
 
 # Okabe-Ito palette, as in fig_spectrum.py
 BLUE, ORANGE, GREEN, GREY = "#0072B2", "#E69F00", "#009E73", "0.45"
 FAMILY_COLOR = {"FF": BLUE, "Adam": GREEN}
 RANK_STYLE = {
-    "FF-Base": dict(color=BLUE, ls="-", marker="o"),
+    "FF-MSE": dict(color=BLUE, ls="-", marker="o"),
     "FF-ResDA": dict(color=ORANGE, ls="-", marker="s"),
     "FF-RGL": dict(color=GREEN, ls="-", marker="^"),
     "Adam-Base": dict(color=GREY, ls=":", marker="v"),

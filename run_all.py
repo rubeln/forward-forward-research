@@ -41,6 +41,9 @@ PIPELINES = {
         ("generate", "generate_data.py", []),
         ("train", "train.py", []),
         ("predict", "predict.py", [])],
+    "ff_mse": [
+        ("train", "train.py", []),
+        ("predict", "predict.py", [])],
     "fo_basic": [
         ("train", "forward_once_regression_multiple.py", []),
         ("predict", "predict.py", [])],

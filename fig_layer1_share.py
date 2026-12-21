@@ -41,7 +41,7 @@ OUT_DIR = os.path.join(PLOTS, "layer1_error_ratio")
 # (summary folder, method key in the csv, column label, kind); kind "probe" or "cascade"
 METHODS = [
     ("layer_error_fo_basic", "adam", "Adam-Base", "probe"),
-    ("layer_error_ffda", "ff_distance_aware", "FF-Base", "probe"),
+    ("layer_error_ff_mse", "ff_mse", "FF-MSE", "probe"),
     ("layer_error_ff_res_distance_aware_neg_sampling", "ff_res_distance_aware", "FF-ResDA", "cascade"),
     ("layer_error_ff_residual_goodness_landscape", "forward_forward", "FF-RGL", "cascade"),
 ]

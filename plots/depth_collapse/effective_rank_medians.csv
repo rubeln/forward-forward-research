@@ -1,7 +1,7 @@
 method,layer,median_effective_rank,n_datasets
-FF-Base,1,11.838,10
-FF-Base,2,9.064,10
-FF-Base,3,5.923,10
+FF-MSE,1,9.308,10
+FF-MSE,2,15.818,10
+FF-MSE,3,10.85,10
 FF-ResDA,1,10.606,10
 FF-ResDA,2,6.321,10
 FF-ResDA,3,4.853,10

@@ -27,8 +27,8 @@
   "theta": 10.136706630218978,
   "n_updates": 238194,
   "batch_size": 1,
-  "wall_time_s": 20.978,
-  "rss_mb": 38.1,
+  "wall_time_s": 11.094,
+  "rss_mb": 38.2,
   "rss_growth_mb": 2.9,
   "peak_rss_mb": 41.2,
   "progress": []
