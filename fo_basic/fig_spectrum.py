@@ -9,11 +9,6 @@ covariance are normalised to sum to one. Adam has no normalisation and uses plai
 that representation is the post-ReLU activation.
 The same network at its seeded initialisation (untrained) is drawn dotted as a reference.
 
-Prints (not part of the figure): effective rank, number of directions carrying 90 % / 99 % of the
-variance, the largest eigenvalue share and the number of null directions. Same layout and output
-format as ../ff_distance_aware_neg_sampling/fig_spectrum.py, so the two summaries can be compared
-directly.
-
 Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--datasets Diabetes,Airfoil]
 Output: ../plots/spectrum_fo_basic/<dname>_<oname>_adam.pdf and summary.csv (one row per
         method/state/layer)
