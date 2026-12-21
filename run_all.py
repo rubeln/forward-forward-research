@@ -34,9 +34,8 @@ PIPELINES = {
         ("train", "2_train_ff_regression.py", []),
         ("predict", "3_predict.py", [])],
     "ff_res_distance_aware_neg_sampling": [
-        ("generate", "1_generate_ff_data.py", []),
-        ("train", "2_train_ff_regression.py", []),
-        ("predict", "3_predict.py", [])],
+        ("train", "train.py", []),
+        ("predict", "predict.py", [])],
     "ff_residual_goodness_landscape": [
         ("generate", "generate_data.py", []),
         ("train", "train.py", []),

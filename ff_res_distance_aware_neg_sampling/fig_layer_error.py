@@ -1,22 +1,21 @@
-"""Error over layers of the Residual Distance-Aware FF regressor (train / test).
+"""Error over layers of FF-ResMSE (train / test).
 
-Loads the trained model ``models/<tag>_ff_distance_aware.npz`` and the standardised split
-``data/<tag>_ff.npz`` written by 1_generate_ff_data.py (no training). The readout is progressive:
-each layer's Ridge head is fitted on the residual left by the shallower layers, and the network's
-output is the sum of all layer predictions. So the error at layer l is the MSE of that sum truncated
-after layer l. Layer "mean" is the training mean (the MSE before any layer contributed), and the last
-point is the network's own prediction.
+Loads the checkpoint ``trained_models/<tag>_forward_forward.pkl`` and the seeded split of ``data.py`` (no
+training).  The readout is a residual cascade: every layer has its own linear head on its group goodness,
+fitted on the residual left by the shallower layers, and the network's output is the sum of all layers'
+predictions.  So the error at layer l is the MSE of that sum truncated after layer l.  Layer "mean" is the
+training mean (the MSE before any layer contributed), and the last point is the network's own prediction.
 
-Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--tag Diabetes_Progress]
+Usage (from this folder):  python3 fig_layer_error.py [--datasets Diabetes,Airfoil]
 Output: ../plots/layer_error_ff_res_distance_aware_neg_sampling/<tag>.pdf, collective_ff_res_distance_aware.pdf,
-overlay_ff_res_distance_aware.pdf and summary.csv
+overlay_ff_res_distance_aware.pdf and summary.csv.  Datasets without a checkpoint are skipped.
 """
 
 import argparse
 import csv
-import glob
-import importlib
 import os
+import pickle
+import sys
 
 import matplotlib
 
@@ -25,11 +24,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 
-train = importlib.import_module("2_train_ff_regression")
+PROJECT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PROJECT)              # data.py and model.py (needed for unpickling)
+from data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa: E402
+import model as _model  # noqa: E402,F401  - required so pickle can resolve the model class
 
-METHOD = "ff_res_distance_aware"
-TITLE = "Residual Distance-Aware FF regressor"
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_ff_res_distance_aware_neg_sampling")
+MODELS_DIR = os.path.join(PROJECT, "trained_models")
+MODE = "forward_forward"
+METHOD = "ff_res_distance_aware"         # method key of the summary.csv read by fig_layer1_share.py
+TITLE = "FF-ResMSE"
+OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", "layer_error_ff_res_distance_aware_neg_sampling")
 # Okabe-Ito palette, as in the other thesis figures
 BLUE = "#0072B2"
 FIG_W = 6.3
@@ -53,35 +57,34 @@ def setup_style() -> None:
     })
 
 
-def load_trained(tag: str, in_size: int) -> train.DistanceAwareFFRegressor:
-    with np.load(os.path.join(train.MODELS_DIR, f"{tag}_ff_distance_aware.npz")) as m:
-        model = train.DistanceAwareFFRegressor(int(m["in_size"]), hidden=[int(h) for h in m["hidden"]],
-                                               theta=float(m["theta"]))
-        model.W = [m[f"W_{l}"] for l in range(len(model.hidden))]
-        model.w_readout_list = [m[f"w_readout_{l}"] for l in range(len(model.hidden))]
-    assert model.in_size == in_size
-    return model
+def load_checkpoint(tag: str):
+    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return pickle.load(f)["model"]
 
 
-def run(tag: str) -> list:
+def run(dname, oname, X_all, y_all) -> list:
     """Plot one dataset/output; return one summary row per layer (mean baseline, then layers 1..L)."""
-    with np.load(os.path.join(train.DATA_DIR, f"{tag}_ff.npz")) as d:
-        X_tr, y_tr, X_te, y_te = d["X_train"], d["y_train_pos"], d["X_test"], d["y_test"]
-    model = load_trained(tag, X_tr.shape[1])
-    acts_tr, acts_te = model.forward_layers_readout(X_tr), model.forward_layers_readout(X_te)
+    tag = f"{dname}_{oname.replace(' ', '_')}"
+    net = load_checkpoint(tag)
+    if net is None:
+        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
+        return []
+    X_tr, y_tr, X_te, y_te = split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[:4]
 
-    labels = ["mean"] + [f"layer {l + 1}" for l in range(len(acts_tr))]
+    labels = ["mean"] + [f"layer {l + 1}" for l in range(len(net.layers))]
     mean = y_tr.mean()
     prof = [(float(np.mean((y_tr - mean) ** 2)), float(np.mean((y_te - mean) ** 2)))]
     pred_tr, pred_te = np.zeros(len(X_tr)), np.zeros(len(X_te))
-    for R_tr, R_te, w in zip(acts_tr, acts_te, model.w_readout_list):
-        pred_tr += train._ridge_predict(R_tr, w)
-        pred_te += train._ridge_predict(R_te, w)
+    for p_tr, p_te in zip(net.layer_predictions(X_tr), net.layer_predictions(X_te)):
+        pred_tr, pred_te = pred_tr + p_tr, pred_te + p_te
         prof.append((float(np.mean((pred_tr - y_tr) ** 2)), float(np.mean((pred_te - y_te) ** 2))))
-    assert np.allclose(pred_te, model.predict(X_te))
+    assert np.allclose(pred_te, net.predict(X_te))
 
     print(f"\ndataset={tag}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}  "
-          f"hidden={model.hidden}")
+          f"hidden={net.hidden}")
     rows = []
     for lab, (tr, te) in zip(labels, prof):
         rows.append(dict(method=METHOD, dataset=tag, layer=lab, train_mse=round(tr, 5), test_mse=round(te, 5)))
@@ -93,7 +96,7 @@ def run(tag: str) -> list:
     ax.plot(x, [p[1] for p in prof], color=BLUE, ls="--", marker="s", ms=3, label="test")
     ax.set_yscale("log")
     ax.set_xticks(x, labels)
-    ax.set_ylabel("MSE (standardised target)")
+    ax.set_ylabel("MSE (standardised target; UJI: [0, 1])")
     ax.set_title(f"{tag.replace('_', ' ')}: error over layers (cumulative readout; last point = network output)",
                  loc="left", fontsize=9, pad=2)
     ax.legend(frameon=False)
@@ -173,14 +176,17 @@ def plot_overview(rows) -> None:
     print("saved", os.path.normpath(path))
 
 
-def main(tag) -> None:
+def main(wanted) -> None:
     setup_style()
-    tags = ([tag] if tag else
-            [os.path.basename(p)[: -len("_ff_distance_aware.npz")]
-             for p in sorted(glob.glob(os.path.join(train.MODELS_DIR, "*_ff_distance_aware.npz")))])
-    rows = [r for t in tags for r in run(t)]
+    rows = []
+    for dname, loader, onames in DATASETS:
+        if wanted and dname not in wanted:
+            continue
+        X, Y = loader()
+        for y, oname in iter_outputs(Y, onames):
+            rows += run(dname, oname, X, y)
     if not rows:
-        raise SystemExit("no trained model found")
+        raise SystemExit("nothing plotted: no matching dataset with checkpoints")
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, "summary.csv")
     with open(path, "w", newline="") as f:
@@ -193,6 +199,7 @@ def main(tag) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tag", default=None, help="dataset/output tag (default: all trained models)")
+    ap.add_argument("--datasets", type=str, default=None,
+                    help="comma-separated dataset names (default: all)")
     args = ap.parse_args()
-    main(args.tag)
+    main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

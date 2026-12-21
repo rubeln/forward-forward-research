@@ -1,32 +1,31 @@
-"""Covariance spectrum of each layer's representation after training: residual distance-aware FF.
+"""Covariance spectrum of each layer's representation after training: FF-ResMSE.
 
-Loads the trained model of ``models/<tag>_ff_distance_aware.npz`` and forwards the training
-inputs with the label slot zero-padded, exactly as the readout does. For every layer the
-representation of its own units, L2-normalised relu(a @ W), is centred and the eigenvalues of its
-covariance are normalised to sum to one. The same network at its seeded initialisation (untrained)
-is drawn dotted as a reference, since the spectrum of a layer is also shaped by its input.
+Loads the checkpoint ``trained_models/<tag>_forward_forward.pkl`` and the training part of the split of
+``data.py`` (no training).  For every layer the representation of its own units, the L2-normalised
+ReLU activity ``h / ||h||``, is centred and the eigenvalues of its covariance are normalised to sum to
+one.  The same network at its seeded initialisation (untrained, with its normalisation statistics
+recomputed on the training data as at the end of training) is drawn dotted as a reference, since the
+spectrum of a layer is also shaped by its input.
 
-Skip connections: layers 2.. receive ``[h_prev, x]`` (L2-normalised jointly), so the raw input
-reaches every layer. The spectrum is measured on each layer's *own* output h only, not on that
-concatenation: adding x would put the rank of the input features into the measurement and hide
-whether the layer's units collapse. This is the same quantity as in
-../ff_distance_aware_neg_sampling/fig_spectrum.py, so the effect of the skip connections and the
-progressive readout on dimensional collapse can be read off directly.
+Skip connections: layers 2.. receive ``[norm(h_prev), x]``, so the raw input reaches every layer.  The
+spectrum is measured on each layer's own output h only, not on that concatenation: adding x would put
+the rank of the input features into the measurement and hide whether the layer's units collapse.  Same
+quantity and output format as ``../ff_mse/fig_spectrum.py``, so the effect of the skip connections and
+the residual cascade targets on dimensional collapse can be read off by comparing the two summaries.
 
 Prints (not part of the figure): effective rank, number of directions carrying 90 % / 99 % of
-the variance, the largest eigenvalue share and the number of null directions. Same layout and
-output format as ../fo_basic/fig_spectrum.py, so the summaries can be compared directly.
+the variance, the largest eigenvalue share and the number of null directions.
 
-Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--tag Diabetes_Progress]
-Without --tag every dataset in data/ is processed.
-Output: ../plots/spectrum_ff_res_distance_aware_neg_sampling/<tag>.pdf and summary.csv
+Usage (from this folder):  python3 fig_spectrum.py [--datasets Diabetes,Airfoil]
+Output: ../plots/spectrum_ff_res_distance_aware_neg_sampling/<tag>.pdf and summary.csv.  Datasets without a
+checkpoint are skipped.
 """
 
 import argparse
 import csv
-import glob
-import importlib
 import os
+import pickle
+import sys
 
 import matplotlib
 
@@ -36,12 +35,16 @@ import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
-train = importlib.import_module("2_train_ff_regression")
+PROJECT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PROJECT)              # data.py and model.py (needed for unpickling)
+from data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa: E402
+from model import FFResMSERegressor  # noqa: E402
 
-METHOD = "ff_res_distance_aware"
+MODELS_DIR = os.path.join(PROJECT, "trained_models")
+MODE = "forward_forward"
+METHOD = "ff_res_distance_aware"         # method key of the summary.csv files read by fig_depth_collapse.py
 EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros (dead units)
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots",
-                       "spectrum_ff_res_distance_aware_neg_sampling")
+OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", "spectrum_ff_res_distance_aware_neg_sampling")
 YLABEL_A = "Variance share per direction\n$\\lambda_i / \\sum_j \\lambda_j$ (unitless)"
 YLABEL_B = "Cumulative variance share (unitless)"
 
@@ -62,20 +65,33 @@ def setup_style() -> None:
     })
 
 
-def load_trained(tag: str, in_size: int) -> train.DistanceAwareFFRegressor:
-    """Weights only: the spectrum does not depend on the Ridge readout heads."""
-    with np.load(os.path.join(train.MODELS_DIR, f"{tag}_ff_distance_aware.npz")) as m:
-        model = train.DistanceAwareFFRegressor(int(m["in_size"]), hidden=[int(h) for h in m["hidden"]],
-                                               theta=float(m["theta"]))
-        model.W = [m[f"W_{l}"] for l in range(len(model.hidden))]
-    assert model.in_size == in_size
-    return model
+def load_trained(tag: str):
+    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl")
+    if not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        return pickle.load(f)["model"]
 
 
-def representations(model, X):
-    """Raw activations h of every layer (label slot zero) and their L2-normalised version."""
-    raw = model.forward_layers_readout(X)
-    return raw, [train._l2_norm_rows(H) for H in raw]
+def activities(net, X, refit: bool = False):
+    """Raw ReLU activity h of every layer (the representation whose spectrum is measured), through the skip cascade.
+
+    With ``refit`` the batch-normalisation statistics of every layer are set on ``X`` on the way (what ``train.py``
+    does when a layer is frozen): for the trained network this reproduces the statistics it was trained with, for
+    the untrained one it gives the reference network its own statistics instead of the placeholder mean 0 / var 1.
+    """
+    a, skip, out = net.normalize_input(X), net.skip_input(X), []
+    for level in range(len(net.layers)):
+        h = net.activity(level, a)
+        if refit:
+            net.freeze(level, h)
+        out.append(h)
+        a = net.next_input(level, h, skip)
+    return out
+
+
+def l2_rows(m: np.ndarray) -> np.ndarray:
+    return m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-8)
 
 
 def spectrum(R):
@@ -89,21 +105,26 @@ def effective_rank(lam):
     return float(np.exp(-(live * np.log(live)).sum()))
 
 
-def run(tag: str) -> list:
-    """Plot one dataset; return one summary row per (state, layer)."""
-    with np.load(os.path.join(train.DATA_DIR, f"{tag}_ff.npz")) as d:
-        X = d["X_train"]
-    trained = load_trained(tag, X.shape[1])
-    init = train.DistanceAwareFFRegressor(X.shape[1], hidden=trained.hidden, seed=train.SEED)
+def run(dname, oname, X_all, y_all) -> list:
+    """Plot one dataset/output; return one summary row per (state, layer)."""
+    tag = f"{dname}_{oname.replace(' ', '_')}"
+    trained = load_trained(tag)
+    if trained is None:
+        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
+        return []
+    X_tr = split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
+    init = FFResMSERegressor(X_tr.shape[1], hidden=trained.hidden, groups=trained.groups,
+                             norm=trained.norm, seed=SEED)
+    init.fit_skip_range(X_tr)                      # untrained reference: same skip clip bounds (no-op on X_tr)
 
     spectra, raw_ranks = {}, {}
-    for name, model in (("trained", trained), ("init", init)):
-        raw, handed = representations(model, X)
-        spectra[name] = [spectrum(R) for R in handed]
+    for name, net in (("trained", trained), ("init", init)):
+        raw = activities(net, X_tr, refit=True)
+        spectra[name] = [spectrum(l2_rows(H)) for H in raw]
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
-    print(f"\ndataset={tag}  n_train={len(X)}  in_size={X.shape[1]}  hidden={trained.hidden}  "
-          f"theta={trained.theta}  (label slot zero-padded, input skip connections)")
+    print(f"\ndataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  hidden={trained.hidden}  "
+          f"groups={trained.groups}  norm={trained.norm}  (input skip connections)")
     rows = []
     for name in ("trained", "init"):
         for level, lam in enumerate(spectra[name]):
@@ -148,12 +169,15 @@ def run(tag: str) -> list:
     return rows
 
 
-def main(tag) -> None:
+def main(wanted) -> None:
     setup_style()
-    tags = ([tag] if tag else
-            [os.path.basename(p)[: -len("_ff_distance_aware.npz")]
-             for p in sorted(glob.glob(os.path.join(train.MODELS_DIR, "*_ff_distance_aware.npz")))])
-    rows = [r for t in tags for r in run(t)]
+    rows = []
+    for dname, loader, onames in DATASETS:
+        if wanted and dname not in wanted:
+            continue
+        X, Y = loader()
+        for y, oname in iter_outputs(Y, onames):
+            rows += run(dname, oname, X, y)
     if not rows:
         raise SystemExit("no trained model found")
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -167,5 +191,7 @@ def main(tag) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tag", default=None, help="dataset/output tag (default: all trained models)")
-    main(ap.parse_args().tag)
+    ap.add_argument("--datasets", type=str, default=None,
+                    help="comma-separated dataset names (default: all)")
+    args = ap.parse_args()
+    main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)
