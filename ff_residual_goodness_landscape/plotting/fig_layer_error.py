@@ -27,14 +27,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import model as _model  # noqa: F401  - required so pickle can resolve the model class
 import numpy as np
-from matplotlib.lines import Line2D
-from matplotlib.ticker import MaxNLocator
 
 # common.py puts the project directory on sys.path (generate_data, model) and shares the figure style
 from common import BLUE, FIG_W, GREEN, ORANGE, PROJECT, setup_style
 from generate_data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_forward"

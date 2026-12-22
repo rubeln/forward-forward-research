@@ -29,13 +29,18 @@ Local data: Machine Tool Wear reads ../legacy/prior_research/ff_playground/src/d
 UJIIndoorLoc reads ../datasets/UJIIndoorLoc/trainingData.csv.
 """
 
-import argparse, copy, functools, io, os, pickle, zipfile, urllib.request
+import argparse
+import functools
+import io
+import os
+import pickle
+import zipfile
+import urllib.request
 import numpy as np
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from sklearn.preprocessing import StandardScaler
-
 from perf_tracker import PerfRun, count_flops, peak_bytes
+from sklearn.preprocessing import StandardScaler
 
 # ─── Seed & Hyperparameters ──────────────────────────────────────────────────
 
@@ -78,7 +83,7 @@ UJI_TEST_CSV          = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "v
 UJI_NAME = "UJIIndoorLoc"
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _uji_test_arrays():
     """validationData.csv: the held-out UJI test set (same columns as trainingData.csv)."""
     import pandas as pd
@@ -170,7 +175,7 @@ class ForwardOnceRegressor:
             if dn > GRAD_CLIP:
                 d *= GRAD_CLIP / dn
             self.W[l] -= LR_FO * np.outer(h_ins[l], d)
-            
+
         # Local head update
         ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
         self.w_out -= LR_OUT * ec * h_ins[-1]
@@ -298,8 +303,8 @@ def load_superconductivity():
         return X, y
     except Exception as e:
         raise RuntimeError(f"Superconductivity: download or parse failed, refusing a synthetic fallback ({e})") from e
-    
-    
+
+
 def load_california_housing():
     """8 features | Target: median house prices (MedHouseVal, in $100,000s)"""
     try:

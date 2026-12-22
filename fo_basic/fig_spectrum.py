@@ -24,14 +24,22 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.lines import Line2D
-from matplotlib.ticker import MaxNLocator
 
 # The checkpoints were pickled from a script run as __main__, so pickle resolves
 # AdamRegressor from this module's globals (predict.py relies on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, AdamRegressor, ForwardOnceRegressor, relu, uji_test)
-from predict import DATASETS, _split_and_scale   # DATASETS: (dataset name, loader, output labels), all of them
+    SEED,
+    AdamRegressor,
+    ForwardOnceRegressor,
+    relu,
+    uji_test,
+)
+from matplotlib.lines import Line2D
+from matplotlib.ticker import MaxNLocator
+from predict import (  # DATASETS: (dataset name, loader, output labels), all of them
+    DATASETS,
+    _split_and_scale,
+)
 
 MODELS_DIR = "trained_models"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "spectrum_fo_basic")

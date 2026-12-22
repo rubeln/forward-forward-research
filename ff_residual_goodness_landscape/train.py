@@ -34,10 +34,10 @@ import pickle
 import time
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-
 from generate_data import DATA_DIR, DATASETS, SEED, seed_list, seed_suffix
 from model import ResidualGoodnessFF
 from perf_tracker import PerfRun, count_flops, peak_bytes

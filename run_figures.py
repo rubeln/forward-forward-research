@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """
-Regenerate the layer-error and spectrum figures of every project, then plot the layer-1 error ratio.
+Regenerate every figure and table of the repository from the existing results.
 
-Runs every ``fig_layer_error.py`` and ``fig_spectrum.py`` below the repo root (skipping ``legacy/``, hidden and
-virtualenv folders), each with the interpreter that started this file and from its own folder. The scripts write
-their output relative to their own location, so the working directory does not matter. A failing script does not
-stop the others. Afterwards ``fig_layer1_share.py`` runs, reading the ``summary.csv`` files written above.
+1. Runs every ``fig_layer_error.py`` and ``fig_spectrum.py`` below the repo root (skipping ``legacy/``, hidden and
+   virtualenv folders); each writes its ``summary.csv`` into ``plots/``.
+2. Runs the plotting scripts in ``plots/`` in dependency order: ``compare_algorithms.py`` (comparison CSVs in
+   ``comparisons/``), ``plot_comparison.py`` (table images), ``fig_layer1_share.py`` (layer-1 error ratio, reads the
+   ``summary.csv`` files of step 1) and ``fig_depth_collapse.py`` (reads the spectrum summaries and the ratio CSV).
+
+Each script runs with the interpreter that started this file and from its own folder. The scripts locate the repo
+and their inputs relative to their own file, so the working directory does not matter. A failing script does not
+stop the others; the exit code is non-zero if any script failed.
 
 Usage:
     python3 run_figures.py
@@ -21,7 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 TARGETS = {"fig_layer_error.py", "fig_spectrum.py"}
 SKIP_DIRS = {"legacy", "venv", "__pycache__"}
-FINAL_SCRIPT = "fig_layer1_share.py"
+# plotting scripts in dependency order (all live in plots/)
+FINAL_SCRIPTS = ["plots/compare_algorithms.py", "plots/plot_comparison.py",
+                 "plots/fig_layer1_share.py", "plots/fig_depth_collapse.py"]
 
 
 def find_scripts() -> list[Path]:
@@ -47,7 +54,7 @@ def main() -> int:
         return 1
 
     results = [run(s) for s in scripts]
-    results.append(run(ROOT / FINAL_SCRIPT))
+    results += [run(ROOT / name) for name in FINAL_SCRIPTS]
 
     print(f"\n{'=' * 78}\n  Summary\n{'=' * 78}")
     for label, code, secs in results:

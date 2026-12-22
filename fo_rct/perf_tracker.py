@@ -45,8 +45,8 @@ import pickle
 import resource
 import time
 import tracemalloc
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Callable, Iterable
 
 import numpy as np
 
@@ -82,18 +82,18 @@ class FlopCount:
     def total(self) -> float:
         return self.matmul + self.elementwise
 
-    def __add__(self, other: "FlopCount") -> "FlopCount":
+    def __add__(self, other: FlopCount) -> FlopCount:
         return FlopCount(self.matmul + other.matmul, self.elementwise + other.elementwise)
 
-    def __sub__(self, other: "FlopCount") -> "FlopCount":
+    def __sub__(self, other: FlopCount) -> FlopCount:
         return FlopCount(self.matmul - other.matmul, self.elementwise - other.elementwise)
 
-    def __mul__(self, times: float) -> "FlopCount":
+    def __mul__(self, times: float) -> FlopCount:
         return FlopCount(self.matmul * times, self.elementwise * times)
 
     __rmul__ = __mul__
 
-    def __truediv__(self, d: float) -> "FlopCount":
+    def __truediv__(self, d: float) -> FlopCount:
         return self * (1.0 / d)
 
 

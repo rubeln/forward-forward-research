@@ -28,12 +28,11 @@ import glob
 import os
 import pickle
 
-import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.ticker import MaxNLocator
-
-from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, load_data, save, setup_style
 import model as _model  # noqa: F401  - required so pickle can resolve the model class
+import numpy as np
+from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, load_data, save, setup_style
+from matplotlib.ticker import MaxNLocator
 from model import layer_norm
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")

@@ -1,7 +1,0 @@
-method,dataset,state,layer,units,effective_rank,dims_90,dims_99,top1_share,null_directions
-ff_res_distance_aware,Diabetes_Progress,trained,1,64,12.739,13,36,0.2775,0
-ff_res_distance_aware,Diabetes_Progress,trained,2,32,19.013,19,30,0.1755,0
-ff_res_distance_aware,Diabetes_Progress,trained,3,16,11.361,11,15,0.1951,0
-ff_res_distance_aware,Diabetes_Progress,init,1,64,14.681,15,38,0.2365,0
-ff_res_distance_aware,Diabetes_Progress,init,2,32,15.941,17,29,0.2215,0
-ff_res_distance_aware,Diabetes_Progress,init,3,16,11.526,11,15,0.1934,0

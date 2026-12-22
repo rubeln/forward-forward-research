@@ -1,0 +1,29 @@
+[project]
+name = "forward-forward-research"
+version = "1.0.0"
+description = "Forward-Forward for Regression Research Code"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+# "legacy" is not linted or formatted. Ruff's built-in excludes (.venv, __pycache__, .git, ...) stay active.
+extend-exclude = ["legacy"]
+# .gitignore contains "plots/", which would make ruff silently skip plots/*.py.
+respect-gitignore = false
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "NPY", # numpy-specific rules
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]

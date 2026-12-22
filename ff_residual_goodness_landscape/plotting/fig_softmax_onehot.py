@@ -3,11 +3,23 @@
 Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landscape/plotting/fig_rgl_softmax_onehot.py
 """
 
-import numpy as np
 import matplotlib.pyplot as plt
-
-from common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, GREEN, load_data, save,
-                    set_weights, setup_style, train_cascade, TAG)
+import numpy as np
+from common import (
+    BLUE,
+    CFG,
+    FIG_W,
+    GREEN,
+    ORANGE,
+    SKY,
+    TAG,
+    VERMILION,
+    load_data,
+    save,
+    set_weights,
+    setup_style,
+    train_cascade,
+)
 
 LEVEL = 0
 

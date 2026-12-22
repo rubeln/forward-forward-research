@@ -120,7 +120,7 @@ UJI_TEST_CSV = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validation
 UJI_NAME = "UJIIndoorLoc"
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _uji_test_arrays():
     """validationData.csv: the held-out UJI test set (same columns as trainingData.csv)."""
     import pandas as pd

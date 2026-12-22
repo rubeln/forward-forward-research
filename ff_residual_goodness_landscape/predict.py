@@ -22,11 +22,17 @@ import argparse
 import os
 import pickle
 
+import model as _model  # noqa: F401  - required so pickle can resolve the model class
 import numpy as np
 import pandas as pd
-
-from generate_data import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
+from generate_data import (
+    DATASETS,
+    iter_outputs,
+    seed_list,
+    seed_suffix,
+    split_and_scale,
+    uji_test,
+)
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"

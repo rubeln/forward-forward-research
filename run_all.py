@@ -30,18 +30,12 @@ ROOT = Path(__file__).resolve().parent
 # project -> [(stage, script, extra args)]
 PIPELINES = {
     "fo_rct": [
-            ("train", "train.py", []),
-            ("predict", "predict.py", [])],
-    # "ff_res_distance_aware_neg_sampling": [
-    #     ("train", "train.py", []),
-    #     ("predict", "predict.py", [])],
+        ("train", "train.py", []),
+        ("predict", "predict.py", [])],
     "ff_residual_goodness_landscape": [
         ("generate", "generate_data.py", []),
         ("train", "train.py", []),
         ("predict", "predict.py", [])],
-    # "ff_mse": [
-    #     ("train", "train.py", []),
-    #     ("predict", "predict.py", [])],
     "fo_basic": [
         ("train", "forward_once_regression_multiple.py", []),
         ("predict", "predict.py", [])],

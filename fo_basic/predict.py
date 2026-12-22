@@ -28,16 +28,27 @@ import pickle
 
 import numpy as np
 import pandas as pd
-from sklearn.preprocessing import StandardScaler
-
 from forward_once_regression_multiple import (
-    SEED, MAX_EP, SPLIT, MODELS_DIR, seed_list, seed_suffix,
-    ForwardOnceRegressor, AdamRegressor,
-    load_california_housing, load_diabetes, load_energy_efficiency,
-    load_superconductivity, load_concrete, load_airfoil, load_wine_quality,
-    load_bike_sharing, load_auto_mpg, load_appliances_energy,
-    load_machine_tool_wear, load_uji_indoor_loc, uji_test
+    MAX_EP,
+    MODELS_DIR,
+    SPLIT,
+    load_airfoil,
+    load_appliances_energy,
+    load_auto_mpg,
+    load_bike_sharing,
+    load_california_housing,
+    load_concrete,
+    load_diabetes,
+    load_energy_efficiency,
+    load_machine_tool_wear,
+    load_superconductivity,
+    load_uji_indoor_loc,
+    load_wine_quality,
+    seed_list,
+    seed_suffix,
+    uji_test,
 )
+from sklearn.preprocessing import StandardScaler
 
 OUT_DIR = "results_comparison_forward"
 OUT_DIR_BY_MODE = {"adam": "results_comparison_adam"}  # modes not listed use OUT_DIR
@@ -139,7 +150,7 @@ def run_once(mode, model, X, y, seed, test=None):
     """
     if model is None:
         return None, None
-    
+
     split_seed = seed
     X_tr, y_trs, X_te, y_tes, ym, ys = _split_and_scale(X, y, split_seed, test=test)
 

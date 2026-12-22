@@ -35,10 +35,10 @@ import pickle
 import time
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-
 from data import DATASETS, SEED, iter_outputs, seed_list, seed_suffix, split_and_scale, uji_test
 from model import GRAD_CLIP, LR_FO, LR_OUT, FORCTRegressor
 from perf_tracker import PerfRun, count_flops, peak_bytes

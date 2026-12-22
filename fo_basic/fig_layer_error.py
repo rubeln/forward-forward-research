@@ -29,12 +29,17 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.lines import Line2D
 
 # The checkpoints were pickled from a script run as __main__, so pickle resolves the classes from
 # this module's globals (predict.py and fig_spectrum.py rely on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, MODELS_DIR, AdamRegressor, ForwardOnceRegressor, relu, uji_test)
+    MODELS_DIR,
+    SEED,
+    ForwardOnceRegressor,
+    relu,
+    uji_test,
+)
+from matplotlib.lines import Line2D
 from predict import DATASETS, _split_and_scale
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic")
