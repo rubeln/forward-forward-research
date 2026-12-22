@@ -35,6 +35,7 @@ import numpy as np
 from forward_once_regression_multiple import (
     MODELS_DIR,
     SEED,
+    AdamRegressor,
     ForwardOnceRegressor,
     relu,
     uji_test,
@@ -237,13 +238,13 @@ def plot_overlay(rows) -> None:
             curves[mode, tag] = ([r["layer"] for r in drows], tr / tr[0], te / te[0])
     if not curves:
         return
-    allv = np.concatenate([np.concatenate([v[1], v[2]]) for v in curves.values()])
-    ylim = (allv.min() / 1.3, allv.max() * 1.3)
     for mode, name, _ in METHODS:
         tags = [t for m, t in curves if m == mode]
         if not tags:
             continue
         assert len(tags) <= len(OVERLAY_COLORS), "not enough overlay colours"
+        mvals = np.concatenate([np.concatenate([curves[mode, t][1], curves[mode, t][2]]) for t in tags])
+        ylim = (mvals.min() / 1.3, mvals.max() * 1.3)
         fig, ax = plt.subplots(figsize=(COLLECTIVE_W, 3.6))
         for color, marker, tag in zip(OVERLAY_COLORS, OVERLAY_MARKERS, tags, strict=False):
             labs, tr, te = curves[mode, tag]
