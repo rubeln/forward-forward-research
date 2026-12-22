@@ -1,20 +1,24 @@
 """
-train.py - greedy layer-wise training of FF-ResMSE (FF-MSE + input skip connections + residual cascade)
+train.py - simultaneous local training of FF-ResMSE (FF-MSE + input skip connections + residual cascade)
 =========================================================================================================
 Trains ``model.FFResMSERegressor`` on every dataset/output, see ``model.py`` for the algorithm and
-``../ff_mse/train.py`` for the baseline it extends.  Per layer ``l`` (nothing is propagated backwards):
+``../ff_mse/train.py`` for the baseline it extends.  No layer is ever frozen: all layers and all heads
+are trained together in one epoch loop.  Every mini-batch goes up the cascade with the current weights
+(nothing is propagated backwards):
 
-  1. the layer's target is the residual ``r_l`` left by the shallower layers (``r_1 = y``), rescaled
-     to [0, 1] with its own training minimum and range (as FF-MSE does for ``y``),
-  2. the layer is trained on its local MSE ``(mean(h_l) - r_l)^2`` for ``--epochs`` epochs and frozen,
-  3. a linear head is fitted on the frozen group goodness of this layer alone to predict ``r_l``,
-  4. ``r_{l+1} = r_l - head_l(goodness_l)`` and ``[norm(h_l), x]`` (input skip connection) becomes the
-     input of layer ``l + 1``.
+  1. the layer's target is the residual ``r_l`` left by the shallower layers' heads (``r_1 = y``),
+     rescaled to [0, 1] with its own minimum and range (as FF-MSE does for ``y``; the scaling of layers
+     2.. is re-fitted once per epoch because their residuals keep changing),
+  2. the layer takes one update on its local MSE ``(mean(h_l) - r_l)^2``, and its linear head one update
+     to predict ``r_l`` from the layer's own group goodness,
+  3. ``r_{l+1} = r_l - head_l(goodness_l)`` and ``[norm(h_l), clip(x)]`` (input skip connection) become
+     the target and the input of layer ``l + 1``.
 
 The prediction is the sum of all layers' head outputs.  Everything that is not one of these two
 changes follows FF-MSE one to one: ``data.py`` (byte-identical copy, same split / standardisation /
 UJIIndoorLoc protocol), architecture, groups, normalisation, Adam, learning rate, batch size,
-number of epochs per layer / head, seeds, final-epoch weights and no validation split.
+number of epochs, seeds, final-epoch weights and no validation split.  Layer 1 sees the same
+inputs, targets and mini-batch order as FF-MSE's, so with the same seed it stays identical to it.
 
 Output:
   trained_models/<tag>_forward_forward[_s<seed>].pkl
@@ -44,7 +48,7 @@ from perf_tracker import PerfRun, count_flops, peak_bytes
 
 # the hyperparameters below are the ones of ff_mse/train.py: change them there and here together
 HIDDEN = (64, 32, 16)
-EPOCHS = 100             # per layer, and per head
+EPOCHS = 200             # epochs of the simultaneous training of all layers and heads
 BATCH = 32
 LR = 3e-3
 
@@ -66,55 +70,30 @@ def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
 
     arch = (f"{X_tr.shape[1]}->" + "->".join(str(h) for h in cfg.hidden)
             + f"  (x skip into layers 2.., residual cascade, {cfg.norm} norm, "
-              f"groups {'/'.join(str(k) for k in model.groups)} -> one linear head per layer, summed)")
+              f"groups {'/'.join(str(k) for k in model.groups)} -> one linear head per layer, summed, simultaneous local training)")
     print(f"\n  [{dname}/{oname}]  {arch}  |  train={n} test={len(X_te)}")
 
-    perf = PerfRun(PROJECT, dname, oname, MODE, arch, progress_unit="layer",
-                   data=(X_tr, y_tr, X_te, y_te))
+    perf = PerfRun(PROJECT, dname, oname, MODE, arch, data=(X_tr, y_tr, X_te, y_te))
     k = min(32, n)
-    peak = {"train_step": 0}
     t0 = time.time()
 
-    model.fit_skip_range(X_tr)                      # clip bounds of the skip input: the training range of x
-    a, skip = model.normalize_input(X_tr), model.skip_input(X_tr)
-    perf.add("freeze", count_flops(model.normalize_input, X_tr[:k]) / k, n)
-    perf.add("freeze", count_flops(model.skip_input, X_tr[:k]) / k, n)
-    residual = y_tr.copy()                          # r_1 = y; later layers see what is left of it
-    for level in range(len(cfg.hidden)):
-        t = model.set_target(level, residual)       # this layer's residual rescaled to [0, 1]
+    model.fit_skip_range(X_tr)                      # clip bounds of the skip input: robust training range of x
+    a0, skip = model.normalize_input(X_tr), model.skip_input(X_tr)
+    model.set_target(0, y_tr)                       # layer 1's target is y itself: fixed [0, 1] scaling
+    perf.add("prep", count_flops(model.normalize_input, X_tr[:k]) / k, n)
+    perf.add("prep", count_flops(model.skip_input, X_tr[:k]) / k, n)
 
-        step = lambda mdl, ab, tb, level=level: mdl.train_step(level, ab, tb, cfg.lr)  # noqa: E731
-        perf.add("train", count_flops(step, model, a[:batch], t[:batch]), steps)
-        peak["train_step"] = max(peak["train_step"], peak_bytes(step, model, a[:batch], t[:batch]))
+    step = lambda mdl, ab, sb, yb: mdl.train_batch(ab, sb, yb, cfg.lr)  # noqa: E731
+    perf.add("train", count_flops(step, model, a0[:batch], skip[:batch], y_tr[:batch]), steps)  # all layers + heads
+    refresh = lambda mdl, ab, sb, yb: mdl.refresh_targets(ab, sb, yb)  # noqa: E731
+    perf.add("refresh", count_flops(refresh, model, a0[:k], skip[:k], y_tr[:k]) / k, n * cfg.epochs)  # once per epoch
+    peak = {"train_step": peak_bytes(step, model, a0[:batch], skip[:batch], y_tr[:batch])}
 
-        model.train_layer(level, a, t, cfg.lr, cfg.epochs, cfg.batch, rng,
-                          log_every=max(1, cfg.epochs // 4))
-
-        # freeze: the goodness feeds this layer's head, [normalised activity, x] is the next layer's input
-        def freeze(mdl, ab, sb, level=level):
-            h = mdl.activity(level, ab)
-            mdl.freeze(level, h)
-            return mdl.group_features(level, h), mdl.next_input(level, h, sb)
-        perf.add("freeze", count_flops(freeze, model, a[:k], skip[:k]) / k, n)
-        h = model.activity(level, a)
-        model.freeze(level, h)
-        F = model.group_features(level, h)
-        a_next = model.next_input(level, h, skip)
-        print(f"  -> Layer {level + 1} frozen  local MSE (train)={model.history['layers'][level][-1]:.4f}")
-
-        # this layer's own prediction of its residual, fitted on its detached goodness
-        head_step = lambda mdl, fb, tb, level=level: mdl.head_step(level, fb, tb, cfg.lr)  # noqa: E731
-        perf.add("train", count_flops(head_step, model, F[:batch], t[:batch]), steps)
-        peak["train_step"] = max(peak["train_step"], peak_bytes(head_step, model, F[:batch], t[:batch]))
-        model.train_head(level, F, t, cfg.lr, cfg.epochs, cfg.batch, rng, log_every=max(1, cfg.epochs // 4))
-
-        # what this layer could not explain is the next layer's target
-        layer_pred = lambda mdl, fb, level=level: mdl.layer_prediction(level, fb)  # noqa: E731
-        perf.add("freeze", count_flops(layer_pred, model, F[:k]) / k, n)
-        residual = residual - model.layer_prediction(level, F)
-        print(f"     head {level + 1}: residual MSE left for the next layer = {np.mean(residual ** 2):.4f}")
-        a = a_next
-        perf.end_epoch(level + 1)
+    model.train(a0, skip, y_tr, cfg.lr, cfg.epochs, cfg.batch, rng, log_every=max(1, cfg.epochs // 4),
+                on_epoch=perf.end_epoch)
+    print(f"  -> trained {len(cfg.hidden)} layers + {len(cfg.hidden)} heads simultaneously  "
+          "local MSE (train, last epoch) " +
+          "  ".join(f"L{i + 1}={h[-1]:.4f}" for i, h in enumerate(model.history["layers"])))
 
     x1 = X_te[:1]
     infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
@@ -156,7 +135,7 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
             (ax2, "Head MSE, residual in [0, 1]",
              f"Per-layer linear head on its group goodness   (test MSE of the sum {res['test_mse']:.4f})")):
         ax.set_yscale("log")
-        ax.set_xlabel("Epoch (each layer / head trained in turn)")
+        ax.set_xlabel("Epoch (all layers / heads trained simultaneously)")
         ax.set_ylabel(ylabel)
         ax.set_title(title, fontsize=10)
         ax.legend(fontsize=9)
@@ -175,7 +154,7 @@ def main(cfg) -> None:
     print("=" * 66)
     print("  FF-ResMSE - FF-MSE + input skip connections + residual cascade targets")
     print(f"  hidden={cfg.hidden}  groups={groups} (capped at width/2)  norm={cfg.norm}")
-    print(f"  epochs/layer={cfg.epochs}  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)")
+    print(f"  epochs={cfg.epochs} (all layers + heads together)  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)")
     print("=" * 66)
 
     for dname, loader, onames in DATASETS:
@@ -195,11 +174,11 @@ def main(cfg) -> None:
 
 def parse_args():
     ap = argparse.ArgumentParser(prog="train",
-                                 description="Greedy layer-wise training of FF-ResMSE (FF-MSE + input skip "
+                                 description="Simultaneous local training of FF-ResMSE (FF-MSE + input skip "
                                              "connections + residual cascade targets).")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names (default: all)")
-    ap.add_argument("--epochs", type=int, default=EPOCHS, help="epochs per layer and per head")
+    ap.add_argument("--epochs", type=int, default=EPOCHS, help="epochs of the simultaneous training of all layers and heads")
     ap.add_argument("--seeds", type=int, default=1,
                     help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
                          "its own split (default: 1 = only the base seed)")

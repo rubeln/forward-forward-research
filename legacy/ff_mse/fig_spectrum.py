@@ -71,15 +71,16 @@ def load_trained(tag: str):
 
 
 def refit_statistics(net, X) -> None:
-    """Set the batch-normalisation statistics of every layer on ``X`` (what ``train.py`` does when a layer is frozen).
+    """Set the batch-normalisation statistics of every layer to the population statistics of ``X``.
 
-    For the trained network this reproduces the statistics it was trained with; for the untrained one it
-    gives the reference network its own statistics instead of the placeholder mean 0 / variance 1.
+    For the trained network this replaces the running statistics of the training loop by exact ones at the
+    final weights; for the untrained one it gives the reference network its own statistics instead of the
+    placeholder mean 0 / variance 1 (a no-op for group normalisation).
     """
     a = net.normalize_input(X)
     for level in range(len(net.layers)):
         h = net.activity(level, a)
-        net.freeze(level, h)
+        net.set_statistics(level, h)
         a = net.normalize(level, h)
 
 

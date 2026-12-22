@@ -3,7 +3,7 @@
 For every CSV and every metric in it, one table is drawn (rows: datasets,
 columns: methods). FLOP counts are shown in millions, memory in kilobytes, and
 every number is rounded to at most 2 decimals. Only the projects in ``PROJECT_LABELS`` get a column; other columns of
-the CSVs (moved projects, the Forward-Once part of fo_basic) are ignored. Output PNGs are written to
+the CSVs (e.g. moved projects) are ignored. Output PNGs are written to
 ``comparisons/tables/``.
 """
 from pathlib import Path
@@ -46,10 +46,11 @@ CSV_SPECS = {
 
 # <project dir>_<variant> -> table column label
 PROJECT_LABELS = {
-    "fo_basic_adam": "Adam-Base",
-    "ff_mse_forward": "FF-MSE",
-    "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
+    "fo_basic_forward_once": "FF-Base",
+    "fo_rct_forward_once": "FF-ResDA",
+    # "ff_res_distance_aware_neg_sampling_forward": "FF-ResDA",
     "ff_residual_goodness_landscape_forward": "FF-RGL",
+    "fo_basic_adam": "Adam-Base"
 }
 
 

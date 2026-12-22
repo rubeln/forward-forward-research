@@ -9,11 +9,6 @@ covariance are normalised to sum to one. Adam has no normalisation and uses plai
 that representation is the post-ReLU activation.
 The same network at its seeded initialisation (untrained) is drawn dotted as a reference.
 
-Prints (not part of the figure): effective rank, number of directions carrying 90 % / 99 % of the
-variance, the largest eigenvalue share and the number of null directions. Same layout and output
-format as ../ff_distance_aware_neg_sampling/fig_spectrum.py, so the two summaries can be compared
-directly.
-
 Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--datasets Diabetes,Airfoil]
 Output: ../plots/spectrum_fo_basic/<dname>_<oname>_adam.pdf and summary.csv (one row per
         method/state/layer)
@@ -35,29 +30,14 @@ from matplotlib.ticker import MaxNLocator
 # The checkpoints were pickled from a script run as __main__, so pickle resolves
 # AdamRegressor from this module's globals (predict.py relies on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, AdamRegressor, load_airfoil, load_auto_mpg, load_bike_sharing,
-    load_california_housing, load_concrete, load_diabetes, load_energy_efficiency,
-    load_superconductivity, load_wine_quality, relu, uji_test)
-from predict import _split_and_scale
+    SEED, AdamRegressor, ForwardOnceRegressor, relu, uji_test)
+from predict import DATASETS, _split_and_scale   # DATASETS: (dataset name, loader, output labels), all of them
 
 MODELS_DIR = "trained_models"
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "spectrum_fo_basic")
 EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros (dead units)
 YLABEL_A = "Variance share per direction\n$\\lambda_i / \\sum_j \\lambda_j$ (unitless)"
 YLABEL_B = "Cumulative variance share (unitless)"
-
-# (dataset name, loader, output labels), as in predict.py
-DATASETS = [
-    ("California_Housing", load_california_housing, ["MedHouseVal"]),
-    ("Diabetes", load_diabetes, ["Progress"]),
-    ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
-    ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    ("Concrete", load_concrete, ["Compressive_Strength"]),
-    ("Airfoil", load_airfoil, ["Sound_Pressure"]),
-    ("Wine_Quality", load_wine_quality, ["Quality"]),
-    ("Bike_Sharing", load_bike_sharing, ["Count"]),
-    ("Auto_MPG", load_auto_mpg, ["MPG"]),
-]
 
 # Okabe-Ito palette, as in the other thesis figures
 BLUE, ORANGE, GREEN = "#0072B2", "#E69F00", "#009E73"
@@ -111,9 +91,37 @@ def check_representations_adam(model, X, raw) -> None:
             assert np.allclose(acts[layer + 1], H[i]), (layer, i)
 
 
+def bias_norm_rows(H):
+    """Row-wise ``bias_norm`` of forward_once_regression_multiple: append a bias neuron (1), L2-normalise."""
+    A = np.hstack([H, np.ones((len(H), 1))])
+    return A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-8)
+
+
+def representations_forward_once(model, X):
+    """Forward-Once: ``raw`` is the post-ReLU activation, ``handed`` what the next layer receives
+    (the bias-normalised activation, one dimension more than the layer's units)."""
+    raw, handed = [], []
+    A = bias_norm_rows(X)
+    for l in range(model.nh):
+        H = relu(A @ model.W[l])
+        raw.append(H)
+        handed.append(bias_norm_rows(H))
+        A = handed[-1]
+    return raw, handed
+
+
+def check_representations_forward_once(model, X, raw) -> None:
+    for i in range(5):
+        acts = model._forward(X[i])[1]               # acts[l] is the post-ReLU activation of layer l
+        for layer, H in enumerate(raw):
+            assert np.allclose(acts[layer], H[i]), (layer, i)
+
+
 # method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
 METHODS = {
     "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam", "_adam"),
+    "forward_once": (ForwardOnceRegressor, representations_forward_once, check_representations_forward_once,
+                     "Forward-Once", "_forward_once"),
 }
 
 

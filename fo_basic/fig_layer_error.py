@@ -1,6 +1,6 @@
-"""Error over layers for the Adam regressor of fo_basic.
+"""Error over layers for the Adam and Forward-Once regressors of fo_basic.
 
-Loads the trained checkpoints ``trained_models/<dname>_<oname>_adam.pkl`` (no training)
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_{adam,forward_once}.pkl`` (no training)
 and forwards the standardised train / test split (same 80/20 split and seed as training). The
 network has no prediction head on its hidden layers, so the error at depth l is measured with a
 linear probe: a ridge regression fitted on the training split from the (post-ReLU) activations of
@@ -13,9 +13,10 @@ dashed = test. A drop from one layer to the next means the layer made the target
 decodable; a flat or rising curve means it did not.
 
 Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../plots/layer_error_fo_basic/<dname>_<oname>.pdf, collective_adam.pdf,
-overlay_adam.pdf and summary.csv
-Datasets without an Adam checkpoint in trained_models/ are skipped. The Forward-Once checkpoints are not used.
+Output: ../plots/layer_error_fo_basic/<dname>_<oname>_<method>.pdf, collective_<method>.pdf,
+overlay_<method>.pdf and summary.csv (one row per method / layer). Every method gets its own figures;
+methods are never drawn on the same axes.
+Datasets without a checkpoint of a method in trained_models/ skip that method.
 """
 
 import argparse
@@ -33,13 +34,13 @@ from matplotlib.lines import Line2D
 # The checkpoints were pickled from a script run as __main__, so pickle resolves the classes from
 # this module's globals (predict.py and fig_spectrum.py rely on the same mechanism).
 from forward_once_regression_multiple import (
-    SEED, MODELS_DIR, AdamRegressor, relu, uji_test)
+    SEED, MODELS_DIR, AdamRegressor, ForwardOnceRegressor, relu, uji_test)
 from predict import DATASETS, _split_and_scale
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic")
 RIDGE = 1e-3     # probe ridge strength, relative to n_train (features are standardised)
 # Okabe-Ito palette, as in fig_spectrum.py
-METHODS = (("adam", "Adam", "#E69F00"),)
+METHODS = (("adam", "Adam", "#E69F00"), ("forward_once", "Forward-Once", "#0072B2"))
 FIG_W = 6.3
 COLLECTIVE_W = 7.0    # one grid per method, every dataset as a panel
 COLLECTIVE_COLS = 3
@@ -61,8 +62,27 @@ def setup_style() -> None:
     })
 
 
+def bias_norm_rows(H):
+    """Row-wise version of ``bias_norm``: append a bias neuron (1) and L2-normalise each row."""
+    A = np.hstack([H, np.ones((len(H), 1))])
+    return A / (np.linalg.norm(A, axis=1, keepdims=True) + 1e-8)
+
+
+def forward_layers_forward_once(model, X):
+    """Forward-Once: every hidden layer gets the bias-normalised activity of the layer below, the
+    output is the linear neuron on the last bias-normalised activity."""
+    hidden, A = [], bias_norm_rows(X)
+    for l in range(model.nh):
+        H = relu(A @ model.W[l])
+        hidden.append(H)
+        A = bias_norm_rows(H)
+    return hidden, A @ model.w_out + model.b_out
+
+
 def forward_layers(model, X):
     """(post-ReLU activation of every hidden layer, network output) for a batch X."""
+    if isinstance(model, ForwardOnceRegressor):
+        return forward_layers_forward_once(model, X)
     hidden, H = [], X
     for l in range(model.nl - 1):
         H = relu(H @ model.W[l] + model.b[l])
@@ -192,7 +212,7 @@ def plot_overlay(rows) -> None:
 
 
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output; return one summary row per (method, layer)."""
+    """Plot one dataset/output, one separate figure per method; return one summary row per (method, layer)."""
     tag = f"{dname}_{oname}"
     models = {m: load_checkpoint(dname, oname, m) for m, _, _ in METHODS}
     if not any(models.values()):
@@ -201,8 +221,8 @@ def run(dname, oname, X_all, y_all) -> list:
     X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[:4]
     print(f"\ndataset={tag}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}")
 
-    fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
-    rows, labels = [], None
+    rows = []
+    os.makedirs(OUT_DIR, exist_ok=True)
     for mode, name, color in METHODS:
         if models[mode] is None:
             print(f"[warn] {tag}: no {mode} checkpoint")
@@ -211,23 +231,23 @@ def run(dname, oname, X_all, y_all) -> list:
         n_hidden = len(prof) - 2
         labels = ["input"] + [f"layer {l}" for l in range(1, n_hidden + 1)] + ["output"]
         x = np.arange(len(prof))
-        ax.plot(x, [p[0] for p in prof], color=color, ls="-", marker="o", ms=3, label=f"{name} train")
-        ax.plot(x, [p[1] for p in prof], color=color, ls="--", marker="s", ms=3, label=f"{name} test")
+        fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
+        ax.plot(x, [p[0] for p in prof], color=color, ls="-", marker="o", ms=3, label="train")
+        ax.plot(x, [p[1] for p in prof], color=color, ls="--", marker="s", ms=3, label="test")
         for lab, (tr, te) in zip(labels, prof):
             rows.append(dict(method=mode, dataset=tag, layer=lab, train_mse=round(tr, 5), test_mse=round(te, 5)))
             print(f"[{mode:>12}] {lab:>8}: train MSE={tr:.4f}  test MSE={te:.4f}")
-    ax.set_yscale("log")
-    ax.set_xticks(np.arange(len(labels)), labels)
-    ax.set_ylabel("MSE (standardised target)")
-    ax.set_title(f"{tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
-                 loc="left", fontsize=9, pad=2)
-    ax.legend(frameon=False, ncol=2)
-    fig.tight_layout()
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}.pdf")
-    fig.savefig(path, bbox_inches="tight")
-    plt.close(fig)
-    print("saved", os.path.normpath(path))
+        ax.set_yscale("log")
+        ax.set_xticks(x, labels)
+        ax.set_ylabel("MSE (standardised target)")
+        ax.set_title(f"{name}, {tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
+                     loc="left", fontsize=9, pad=2)
+        ax.legend(frameon=False, ncol=2)
+        fig.tight_layout()
+        path = os.path.join(OUT_DIR, f"{tag}_{mode}.pdf")
+        fig.savefig(path, bbox_inches="tight")
+        plt.close(fig)
+        print("saved", os.path.normpath(path))
     return rows
 
 

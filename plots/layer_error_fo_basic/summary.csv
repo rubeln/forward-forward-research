@@ -4,68 +4,138 @@ adam,California_Housing_MedHouseVal,layer 1,0.25417,0.25777
 adam,California_Housing_MedHouseVal,layer 2,0.18648,0.23047
 adam,California_Housing_MedHouseVal,layer 3,0.13088,0.2046
 adam,California_Housing_MedHouseVal,output,0.13754,0.20851
+forward_once,California_Housing_MedHouseVal,input,0.39037,0.39908
+forward_once,California_Housing_MedHouseVal,layer 1,0.27478,0.27988
+forward_once,California_Housing_MedHouseVal,layer 2,0.28879,0.29293
+forward_once,California_Housing_MedHouseVal,layer 3,0.29269,0.29662
+forward_once,California_Housing_MedHouseVal,output,0.29271,0.29824
 adam,Diabetes_Progress,input,0.45548,0.58825
 adam,Diabetes_Progress,layer 1,0.35577,0.67959
 adam,Diabetes_Progress,layer 2,0.14773,0.86498
 adam,Diabetes_Progress,layer 3,0.01118,0.92049
 adam,Diabetes_Progress,output,0.01613,0.94362
+forward_once,Diabetes_Progress,input,0.45548,0.58825
+forward_once,Diabetes_Progress,layer 1,0.38848,0.57926
+forward_once,Diabetes_Progress,layer 2,0.43362,0.65427
+forward_once,Diabetes_Progress,layer 3,0.49408,0.60104
+forward_once,Diabetes_Progress,output,0.5277,0.66107
 adam,Energy_Efficiency_Heating_Load,input,0.0832,0.08571
 adam,Energy_Efficiency_Heating_Load,layer 1,0.03519,0.04117
 adam,Energy_Efficiency_Heating_Load,layer 2,0.01764,0.02112
 adam,Energy_Efficiency_Heating_Load,layer 3,0.00064,0.00146
 adam,Energy_Efficiency_Heating_Load,output,0.00147,0.00208
+forward_once,Energy_Efficiency_Heating_Load,input,0.0832,0.08571
+forward_once,Energy_Efficiency_Heating_Load,layer 1,0.05354,0.06657
+forward_once,Energy_Efficiency_Heating_Load,layer 2,0.08178,0.08289
+forward_once,Energy_Efficiency_Heating_Load,layer 3,0.12993,0.11414
+forward_once,Energy_Efficiency_Heating_Load,output,0.14866,0.13143
 adam,Energy_Efficiency_Cooling_Load,input,0.11358,0.0971
 adam,Energy_Efficiency_Cooling_Load,layer 1,0.03867,0.04791
 adam,Energy_Efficiency_Cooling_Load,layer 2,0.04548,0.04424
 adam,Energy_Efficiency_Cooling_Load,layer 3,0.00135,0.00662
 adam,Energy_Efficiency_Cooling_Load,output,0.00189,0.00678
+forward_once,Energy_Efficiency_Cooling_Load,input,0.11358,0.0971
+forward_once,Energy_Efficiency_Cooling_Load,layer 1,0.09313,0.08779
+forward_once,Energy_Efficiency_Cooling_Load,layer 2,0.112,0.1052
+forward_once,Energy_Efficiency_Cooling_Load,layer 3,0.12499,0.10007
+forward_once,Energy_Efficiency_Cooling_Load,output,0.12559,0.10125
 adam,Superconductivity_Critical_Temp,input,0.26713,0.25724
 adam,Superconductivity_Critical_Temp,layer 1,0.2659,0.26151
 adam,Superconductivity_Critical_Temp,layer 2,0.10624,0.12078
 adam,Superconductivity_Critical_Temp,layer 3,0.07076,0.10699
 adam,Superconductivity_Critical_Temp,output,0.07417,0.09413
+forward_once,Superconductivity_Critical_Temp,input,0.26713,0.25724
+forward_once,Superconductivity_Critical_Temp,layer 1,0.25901,0.24746
+forward_once,Superconductivity_Critical_Temp,layer 2,0.45488,0.44397
+forward_once,Superconductivity_Critical_Temp,layer 3,0.48371,0.47439
+forward_once,Superconductivity_Critical_Temp,output,0.506,0.49351
 adam,Concrete_Compressive_Strength,input,0.39401,0.33442
 adam,Concrete_Compressive_Strength,layer 1,0.11617,0.11901
 adam,Concrete_Compressive_Strength,layer 2,0.08091,0.10565
 adam,Concrete_Compressive_Strength,layer 3,0.01733,0.07513
 adam,Concrete_Compressive_Strength,output,0.02953,0.09253
+forward_once,Concrete_Compressive_Strength,input,0.39401,0.33442
+forward_once,Concrete_Compressive_Strength,layer 1,0.18469,0.15403
+forward_once,Concrete_Compressive_Strength,layer 2,0.28502,0.27597
+forward_once,Concrete_Compressive_Strength,layer 3,0.33111,0.30289
+forward_once,Concrete_Compressive_Strength,output,0.3543,0.33082
 adam,Airfoil_Sound_Pressure,input,0.48104,0.50567
 adam,Airfoil_Sound_Pressure,layer 1,0.20167,0.20961
 adam,Airfoil_Sound_Pressure,layer 2,0.163,0.18601
 adam,Airfoil_Sound_Pressure,layer 3,0.01665,0.059
 adam,Airfoil_Sound_Pressure,output,0.02379,0.06591
+forward_once,Airfoil_Sound_Pressure,input,0.48104,0.50567
+forward_once,Airfoil_Sound_Pressure,layer 1,0.29172,0.33613
+forward_once,Airfoil_Sound_Pressure,layer 2,0.3715,0.39921
+forward_once,Airfoil_Sound_Pressure,layer 3,0.45783,0.49076
+forward_once,Airfoil_Sound_Pressure,output,0.51545,0.54283
 adam,Wine_Quality_Quality,input,0.63573,0.60575
 adam,Wine_Quality_Quality,layer 1,0.54104,0.54446
 adam,Wine_Quality_Quality,layer 2,0.40273,0.66699
 adam,Wine_Quality_Quality,layer 3,0.03633,0.79058
 adam,Wine_Quality_Quality,output,0.04153,0.81575
+forward_once,Wine_Quality_Quality,input,0.63573,0.60575
+forward_once,Wine_Quality_Quality,layer 1,0.5732,0.62781
+forward_once,Wine_Quality_Quality,layer 2,0.58791,0.63137
+forward_once,Wine_Quality_Quality,layer 3,0.59679,0.62577
+forward_once,Wine_Quality_Quality,output,0.59963,0.61375
 adam,Bike_Sharing_Count,input,0.60795,0.59922
 adam,Bike_Sharing_Count,layer 1,0.41471,0.40366
 adam,Bike_Sharing_Count,layer 2,0.22842,0.23275
 adam,Bike_Sharing_Count,layer 3,0.03456,0.04954
 adam,Bike_Sharing_Count,output,0.04117,0.05591
+forward_once,Bike_Sharing_Count,input,0.60795,0.59922
+forward_once,Bike_Sharing_Count,layer 1,0.5085,0.50008
+forward_once,Bike_Sharing_Count,layer 2,0.48028,0.47963
+forward_once,Bike_Sharing_Count,layer 3,0.45152,0.44585
+forward_once,Bike_Sharing_Count,output,0.45153,0.4467
 adam,Auto_MPG_MPG,input,0.16975,0.24702
 adam,Auto_MPG_MPG,layer 1,0.08511,0.14802
 adam,Auto_MPG_MPG,layer 2,0.05346,0.15874
 adam,Auto_MPG_MPG,layer 3,0.01012,0.14292
 adam,Auto_MPG_MPG,output,0.01295,0.15372
+forward_once,Auto_MPG_MPG,input,0.16975,0.24702
+forward_once,Auto_MPG_MPG,layer 1,0.08916,0.16707
+forward_once,Auto_MPG_MPG,layer 2,0.1654,0.24894
+forward_once,Auto_MPG_MPG,layer 3,0.21119,0.23722
+forward_once,Auto_MPG_MPG,output,0.24159,0.31029
 adam,Appliances_Energy_Appliances,input,0.83099,0.81766
 adam,Appliances_Energy_Appliances,layer 1,0.76541,0.77869
 adam,Appliances_Energy_Appliances,layer 2,0.56343,0.68889
 adam,Appliances_Energy_Appliances,layer 3,0.29303,0.65847
 adam,Appliances_Energy_Appliances,output,0.32167,0.7233
+forward_once,Appliances_Energy_Appliances,input,0.83099,0.81766
+forward_once,Appliances_Energy_Appliances,layer 1,0.75341,0.77407
+forward_once,Appliances_Energy_Appliances,layer 2,0.71781,0.75062
+forward_once,Appliances_Energy_Appliances,layer 3,0.70511,0.74361
+forward_once,Appliances_Energy_Appliances,output,0.73914,0.75592
 adam,Machine_Tool_Wear_Vb,input,0.02881,0.06362
 adam,Machine_Tool_Wear_Vb,layer 1,0.01477,0.12227
 adam,Machine_Tool_Wear_Vb,layer 2,0.00264,0.04627
 adam,Machine_Tool_Wear_Vb,layer 3,0.00096,0.03411
 adam,Machine_Tool_Wear_Vb,output,0.00102,0.03442
+forward_once,Machine_Tool_Wear_Vb,input,0.02881,0.06362
+forward_once,Machine_Tool_Wear_Vb,layer 1,0.05924,0.06573
+forward_once,Machine_Tool_Wear_Vb,layer 2,0.08136,0.08558
+forward_once,Machine_Tool_Wear_Vb,layer 3,0.07452,0.08335
+forward_once,Machine_Tool_Wear_Vb,output,0.07835,0.08075
 adam,UJIIndoorLoc_Longitude,input,0.00475,0.02455
-adam,UJIIndoorLoc_Longitude,layer 1,0.0033,0.01206
-adam,UJIIndoorLoc_Longitude,layer 2,0.0067,0.01347
-adam,UJIIndoorLoc_Longitude,layer 3,0.00131,0.0051
-adam,UJIIndoorLoc_Longitude,output,0.00156,0.00537
+adam,UJIIndoorLoc_Longitude,layer 1,0.00202,0.00624
+adam,UJIIndoorLoc_Longitude,layer 2,0.01198,0.01648
+adam,UJIIndoorLoc_Longitude,layer 3,0.00119,0.00521
+adam,UJIIndoorLoc_Longitude,output,0.00122,0.00538
+forward_once,UJIIndoorLoc_Longitude,input,0.00475,0.02455
+forward_once,UJIIndoorLoc_Longitude,layer 1,0.03549,0.05027
+forward_once,UJIIndoorLoc_Longitude,layer 2,0.0157,0.02162
+forward_once,UJIIndoorLoc_Longitude,layer 3,0.01556,0.0195
+forward_once,UJIIndoorLoc_Longitude,output,0.01036,0.01507
 adam,UJIIndoorLoc_Latitude,input,0.00397,0.01644
-adam,UJIIndoorLoc_Latitude,layer 1,0.00329,0.00941
-adam,UJIIndoorLoc_Latitude,layer 2,0.00322,0.01355
-adam,UJIIndoorLoc_Latitude,layer 3,0.00128,0.01401
-adam,UJIIndoorLoc_Latitude,output,0.00149,0.01493
+adam,UJIIndoorLoc_Latitude,layer 1,0.00372,0.00827
+adam,UJIIndoorLoc_Latitude,layer 2,0.00972,0.01176
+adam,UJIIndoorLoc_Latitude,layer 3,0.00141,0.00465
+adam,UJIIndoorLoc_Latitude,output,0.00161,0.00484
+forward_once,UJIIndoorLoc_Latitude,input,0.00397,0.01644
+forward_once,UJIIndoorLoc_Latitude,layer 1,0.01235,0.03635
+forward_once,UJIIndoorLoc_Latitude,layer 2,0.00534,0.00608
+forward_once,UJIIndoorLoc_Latitude,layer 3,0.00759,0.00778
+forward_once,UJIIndoorLoc_Latitude,output,0.00599,0.00522

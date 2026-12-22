@@ -1,14 +1,15 @@
 """
-train.py - greedy layer-wise training of the FF-MSE baseline
-============================================================
+train.py - simultaneous local training of the FF-MSE baseline
+=============================================================
 Trains ``model.FFMSERegressor`` (the naive Forward-Forward regression baseline of the FFR paper,
-see ``model.py`` for the algorithm) on every dataset/output.  Layer ``l`` is trained on its own
-MSE ``(mean(h_l) - y)^2`` for a fixed number of epochs, frozen, and its normalised activity
-(group-wise or batch normalisation, ``--norm``) becomes the input of layer ``l + 1``; nothing is
-propagated backwards.  Finally the linear head is fitted on the frozen, concatenated group
-goodness vectors.  All losses use the target rescaled to [0, 1] as in the paper; ``predict``
-maps back to the standardised scale.  The final-epoch weights are used, so no validation split
-is carved out of the training data.
+see ``model.py`` for the algorithm) on every dataset/output.  There is no greedy layer-by-layer
+schedule and no frozen layer: all layers and the linear head are trained together in one epoch loop.
+Every mini-batch goes through the layers in order, each layer takes one update from its own local MSE
+``(mean(h_l) - y)^2`` on the current normalised activity of the layer below (treated as a constant, so
+nothing is propagated backwards), and the head is fitted on the concatenated group goodness vectors
+of the same forward pass.  All losses use the target rescaled to [0, 1] as in the paper; ``predict``
+maps back to the standardised scale.  The final-epoch weights are used, so no validation split is
+carved out of the training data.
 
 Split, standardisation and UJIIndoorLoc handling come from ``data.py`` (identical to the other
 projects).  No data-generation step is needed: datasets are loaded and split in-process.
@@ -40,7 +41,7 @@ from model import NORMS, FFMSERegressor, default_groups
 from perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
-EPOCHS = 100             # per layer, and for the head
+EPOCHS = 200             # epochs of the simultaneous training of all layers and the head
 BATCH = 32
 LR = 3e-3
 
@@ -62,44 +63,26 @@ def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
     t_tr = model.set_target(y_tr)                   # every loss uses the target rescaled to [0, 1]
 
     arch = (f"{X_tr.shape[1]}->" + "->".join(str(h) for h in cfg.hidden)
-            + f"  ({cfg.norm} norm, groups {'/'.join(str(k) for k in model.groups)} -> linear head)")
+            + f"  ({cfg.norm} norm, groups {'/'.join(str(k) for k in model.groups)} -> linear head, "
+              f"simultaneous local training)")
     print(f"\n  [{dname}/{oname}]  {arch}  |  train={n} test={len(X_te)}")
 
-    perf = PerfRun(PROJECT, dname, oname, MODE, arch, progress_unit="layer",
-                   data=(X_tr, y_tr, X_te, y_te))
+    perf = PerfRun(PROJECT, dname, oname, MODE, arch, data=(X_tr, y_tr, X_te, y_te))
     k = min(32, n)
-    peak = {"train_step": 0}
     t0 = time.time()
 
-    a, feats = model.normalize_input(X_tr), []
-    perf.add("freeze", count_flops(model.normalize_input, X_tr[:k]) / k, n)
-    for level in range(len(cfg.hidden)):
-        step = lambda mdl, ab, tb: mdl.train_step(level, ab, tb, cfg.lr)  # noqa: E731
-        perf.add("train", count_flops(step, model, a[:batch], t_tr[:batch]), steps)
-        peak["train_step"] = max(peak["train_step"], peak_bytes(step, model, a[:batch], t_tr[:batch]))
+    a0 = model.normalize_input(X_tr)                # layer 1's input; the later layers see the live activity below
+    perf.add("prep", count_flops(model.normalize_input, X_tr[:k]) / k, n)
+    step = lambda mdl, ab, tb: mdl.train_batch(ab, tb, cfg.lr)  # noqa: E731
+    perf.add("train", count_flops(step, model, a0[:batch], t_tr[:batch]), steps)   # all layers + head, one batch
+    peak = {"train_step": peak_bytes(step, model, a0[:batch], t_tr[:batch])}
 
-        model.train_layer(level, a, t_tr, cfg.lr, cfg.epochs, cfg.batch, rng,
-                          log_every=max(1, cfg.epochs // 4))
-
-        # freeze: the normalised activity is the next layer's input, the goodness feeds the head
-        def freeze(mdl, ab, level=level):
-            h = mdl.activity(level, ab)
-            mdl.freeze(level, h)
-            return mdl.group_features(level, h), mdl.normalize(level, h)
-        perf.add("freeze", count_flops(freeze, model, a[:k]) / k, n)
-        h = model.activity(level, a)
-        model.freeze(level, h)
-        feats.append(model.group_features(level, h))
-        a = model.normalize(level, h)
-        perf.end_epoch(level + 1)
-        print(f"  -> Layer {level + 1} frozen  local MSE (train)={model.history['layers'][level][-1]:.4f}")
-
-    F = np.concatenate(feats, axis=1)
-    head_step = lambda mdl, fb, tb: mdl.head_step(fb, tb, cfg.lr)  # noqa: E731
-    perf.add("train", count_flops(head_step, model, F[:batch], t_tr[:batch]), steps)
-    peak["train_step"] = max(peak["train_step"], peak_bytes(head_step, model, F[:batch], t_tr[:batch]))
-    model.train_head(F, t_tr, cfg.lr, cfg.epochs, cfg.batch, rng, log_every=max(1, cfg.epochs // 4))
-    perf.end_epoch(len(cfg.hidden) + 1)
+    model.train(a0, t_tr, cfg.lr, cfg.epochs, cfg.batch, rng, log_every=max(1, cfg.epochs // 4),
+                on_epoch=perf.end_epoch)
+    print(f"  -> trained {len(cfg.hidden)} layers + head simultaneously  "
+          "local MSE (train, last epoch) " +
+          "  ".join(f"L{i + 1}={h[-1]:.4f}" for i, h in enumerate(model.history["layers"])) +
+          f"  head={model.history['head'][-1]:.4f}")
 
     x1 = X_te[:1]
     infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
@@ -135,7 +118,7 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     for level, hist in enumerate(model.history["layers"]):
         ax1.plot(range(1, len(hist) + 1), hist, lw=1.6, label=f"layer {level + 1}  (K={model.groups[level]})")
     ax1.set_yscale("log")
-    ax1.set_xlabel("Epoch (each layer trained in turn)")
+    ax1.set_xlabel("Epoch (all layers trained simultaneously)")
     ax1.set_ylabel("Local MSE of (mean h - y), target in [0, 1]")
     ax1.set_title("Per-layer local loss", fontsize=10)
     ax1.legend(fontsize=9)
@@ -161,7 +144,7 @@ def main(cfg) -> None:
     print("=" * 66)
     print("  FF-MSE baseline - naive Forward-Forward regression")
     print(f"  hidden={cfg.hidden}  groups={groups} (capped at width/2)  norm={cfg.norm}")
-    print(f"  epochs/layer={cfg.epochs}  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)")
+    print(f"  epochs={cfg.epochs} (all layers + head together)  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)")
     print("=" * 66)
 
     for dname, loader, onames in DATASETS:
@@ -181,10 +164,11 @@ def main(cfg) -> None:
 
 def parse_args():
     ap = argparse.ArgumentParser(prog="train",
-                                 description="Greedy layer-wise training of the FF-MSE baseline.")
+                                 description="Simultaneous local training of the FF-MSE baseline.")
     ap.add_argument("--datasets", type=str, default=None,
                     help="comma-separated subset of dataset names (default: all)")
-    ap.add_argument("--epochs", type=int, default=EPOCHS, help="epochs per layer and for the head")
+    ap.add_argument("--epochs", type=int, default=EPOCHS,
+                    help="epochs of the simultaneous training of all layers and the head")
     ap.add_argument("--seeds", type=int, default=1,
                     help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
                          "its own split (default: 1 = only the base seed)")
@@ -193,7 +177,7 @@ def parse_args():
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN))
     ap.add_argument("--norm", choices=NORMS, default="group",
                     help="normalisation after each ReLU layer (paper appendix A.4): group-wise (default, "
-                         "the paper's FF-MSE uses grouped neurons) or batch")
+                         "the paper's FF-MSE uses grouped neurons) or batch (running statistics)")
     ap.add_argument("--groups", type=str, default=None,
                     help="comma-separated group count per hidden layer (default: 16,32,64,... "
                          "doubling per layer, capped at half of each layer's width)")

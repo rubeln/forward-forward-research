@@ -76,15 +76,16 @@ def load_trained(tag: str):
 def activities(net, X, refit: bool = False):
     """Raw ReLU activity h of every layer (the representation whose spectrum is measured), through the skip cascade.
 
-    With ``refit`` the batch-normalisation statistics of every layer are set on ``X`` on the way (what ``train.py``
-    does when a layer is frozen): for the trained network this reproduces the statistics it was trained with, for
-    the untrained one it gives the reference network its own statistics instead of the placeholder mean 0 / var 1.
+    With ``refit`` the batch-normalisation statistics of every layer are set to the population statistics of ``X``
+    on the way: for the trained network this replaces the running statistics of the training loop by exact ones at
+    the final weights, for the untrained one it gives the reference network its own statistics instead of the
+    placeholder mean 0 / var 1 (a no-op for group normalisation).
     """
     a, skip, out = net.normalize_input(X), net.skip_input(X), []
     for level in range(len(net.layers)):
         h = net.activity(level, a)
         if refit:
-            net.freeze(level, h)
+            net.set_statistics(level, h)
         out.append(h)
         a = net.next_input(level, h, skip)
     return out

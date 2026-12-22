@@ -4,9 +4,11 @@ Compare all projects of this workspace (everything except ``legacy/``) in three 
 
 A *project* is one variant of a project directory:
 
-  <dir>_forward   results in ``results_comparison_forward/`` (or ``results/`` for the ff_* projects),
-                  performance rows whose ``mode`` is not ``adam``
-  <dir>_adam      results in ``results_comparison_adam/``, performance rows with ``mode == adam``
+  <dir>_forward       results in ``results_comparison_forward/`` (or ``results/`` for the ff_* projects),
+                      ``*_metrics_forward_forward.csv``, performance rows whose ``mode`` is not ``adam``/``forward_once``
+  <dir>_forward_once  ``*_metrics_forward_once.csv`` in the same forward results dir, performance rows with
+                      ``mode == forward_once``
+  <dir>_adam          results in ``results_comparison_adam/``, performance rows with ``mode == adam``
 
 Output (one row per dataset/target, one column group per project, empty cell = no data):
 
@@ -30,12 +32,13 @@ from pathlib import Path
 EXCLUDED_DIRS = {"legacy", "comparisons"}
 FORWARD_RESULT_DIRS = ("results_comparison_forward", "results")   # first existing one wins
 ADAM_RESULT_DIR = "results_comparison_adam"
-FORWARD_SUFFIXES = ("forward_forward", "forward_once")             # preferred first
+FORWARD_VARIANTS = {"forward_forward": "forward", "forward_once": "forward_once"}  # metrics suffix / perf mode -> variant
 KNOWN_DATASETS = ("California_Housing", "Diabetes", "Energy_Efficiency", "Superconductivity",
                   "Concrete", "Airfoil", "Wine_Quality", "Bike_Sharing", "Auto_MPG",
                   "Appliances_Energy", "Machine_Tool_Wear", "UJIIndoorLoc")
 # project columns in output order (<dir>_<variant>); unlisted projects go last
-PROJECT_ORDER = ("fo_basic_adam", "ff_mse_forward", "ff_residual_goodness_landscape_forward")
+PROJECT_ORDER = ("fo_basic_forward_once", "fo_rct_forward_once",
+                 "ff_residual_goodness_landscape_forward", "fo_basic_adam")
 
 # output file -> [(column in performance_summary.csv, fallback column)]
 PERF_TABLES = {
@@ -71,18 +74,23 @@ def read_mean_row(path: Path) -> dict:
     return {}
 
 
+def variant_of_mode(mode) -> str:
+    return "adam" if mode == "adam" else FORWARD_VARIANTS.get(mode, "forward")
+
+
 def collect_metrics(d: Path) -> dict:
     """{variant: {tag: {"MAE":..., "RMSE":...}}} for one project directory."""
     out = {}
     forward_dir = next((d / n for n in FORWARD_RESULT_DIRS if (d / n).is_dir()), None)
     if forward_dir:
-        found = {}
-        for suffix in FORWARD_SUFFIXES:                  # a preferred suffix wins per dataset
+        for suffix, variant in FORWARD_VARIANTS.items():
+            found = {}
             for path in forward_dir.glob(f"*_metrics_{suffix}.csv"):
                 tag = path.name[: -len(f"_metrics_{suffix}.csv")]
                 if tag not in found and (row := read_mean_row(path)):
                     found[tag] = row
-        out["forward"] = found
+            if found:
+                out[variant] = found
     if (d / ADAM_RESULT_DIR).is_dir():
         out["adam"] = {
             path.name[: -len("_metrics_adam.csv")]: row
@@ -99,8 +107,7 @@ def collect_performance(d: Path) -> dict:
         return out
     with open(path, newline="") as f:
         for row in csv.DictReader(f):
-            variant = "adam" if row.get("mode") == "adam" else "forward"
-            out.setdefault(variant, {})[f"{row['dataset']}_{row['output']}"] = row
+            out.setdefault(variant_of_mode(row.get("mode")), {})[f"{row['dataset']}_{row['output']}"] = row
     return out
 
 
@@ -127,7 +134,7 @@ def main() -> None:
     metrics, perf, projects = {}, {}, []
     for d in project_dirs(args.root):
         m, p = collect_metrics(d), collect_performance(d)
-        for variant in ("forward", "adam"):
+        for variant in ("forward", "forward_once", "adam"):
             if variant in m or variant in p:
                 name = f"{d.name}_{variant}"
                 projects.append(name)

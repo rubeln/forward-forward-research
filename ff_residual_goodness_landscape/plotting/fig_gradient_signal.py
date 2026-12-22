@@ -3,7 +3,7 @@
 Prints (not part of the figure):
   * sum_m d(l_i)/d(G_im) = 0 per sample (l_i: per-sample cross-entropy, G_im: goodness of candidate m),
   * closed-form weight gradient vs. the code's gradient vs. central finite differences,
-  * that nothing is propagated into earlier layers (they are bit-identical after training layer 2).
+  * that nothing is propagated into earlier layers (layer 1 is bit-identical with or without layer 2 trained alongside).
 
 Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landscape/plotting/fig_rgl_gradient_signal.py
 """
@@ -13,8 +13,8 @@ import copy
 import numpy as np
 import matplotlib.pyplot as plt
 
-from common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, TAG, load_data, make_model, save,
-                    set_weights, setup_style, train_cascade, train_layer_logged)
+from common import (BLUE, CFG, FIG_W, ORANGE, SKY, VERMILION, TAG, load_data, save,
+                    set_weights, setup_style, train_cascade)
 from generate_data import SEED
 
 LEVEL = 0
@@ -53,23 +53,22 @@ def finite_diff(W, args, eps=1e-6):
 
 
 def check_detached(data):
+    """Nothing is propagated into earlier layers: layer 1 ends up bit-identical whether or not layer 2 is
+    trained alongside it (same data order, same RNG), and a layer's local gradient has only its own shape."""
     cfg = {**CFG, "epochs": 2}
-    model, _, state = train_cascade(data, cfg, n_layers=2, snapshot_epochs=())
-    # layer 2 was trained inside train_cascade; retrain it once more and compare layer 1 before/after
-    l0 = model.layers[0]
-    before = (l0.W.copy(), l0.opt.t, l0.opt.m.copy(), l0.opt.v.copy())
-    st = state[1]
-    train_layer_logged(model, 1, st["ctx"], st["residual"], cfg["lr"], 2, cfg["batch"],
-                       np.random.default_rng(1))
-    same = (np.array_equal(before[0], l0.W) and before[1] == l0.opt.t
-            and np.array_equal(before[2], l0.opt.m) and np.array_equal(before[3], l0.opt.v))
-    layer1 = model.layers[1]
-    loss, gW = model._local_step(layer1, st["ctx"][:8], layer1.nearest(st["residual"][:8]))
+    alone, _, _ = train_cascade(data, cfg, n_layers=1, snapshot_epochs=())
+    both, _, state = train_cascade(data, cfg, n_layers=2, snapshot_epochs=())
+    a, b = alone.layers[0], both.layers[0]
+    same = (np.array_equal(a.W, b.W) and a.opt.t == b.opt.t
+            and np.array_equal(a.opt.m, b.opt.m) and np.array_equal(a.opt.v, b.opt.v))
+    st, layer2 = state[1], both.layers[1]
+    loss, gW = both._local_step(layer2, st["ctx"][:8], layer2.nearest(st["residual"][:8]))
     print("[detach] _local_step of layer 2 returns gradients only for layer-2 parameters: "
-          f"grad_W{gW.shape} == layer-2 W{layer1.W.shape}: {gW.shape == layer1.W.shape}; "
-          f"layer-1 W is {l0.W.shape}")
-    print(f"[detach] layer-1 W and Adam state unchanged after training layer 2: {same}  "
-          f"(max |dW|={np.abs(before[0] - l0.W).max():.1e}); context is a plain ndarray (no graph)")
+          f"grad_W{gW.shape} == layer-2 W{layer2.W.shape}: {gW.shape == layer2.W.shape}; "
+          f"layer-1 W is {b.W.shape}")
+    print(f"[detach] layer-1 W and Adam state after simultaneous training with layer 2 are bit-identical to "
+          f"training layer 1 alone: {same}  (max |dW|={np.abs(a.W - b.W).max():.1e}); "
+          "context is a plain ndarray (no graph)")
 
 
 def main():

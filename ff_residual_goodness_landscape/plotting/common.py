@@ -1,8 +1,7 @@
 """Shared helpers for the thesis figures (plotting and logging only, the model is untouched).
 
-``train_layer_logged`` mirrors ``ResidualGoodnessFF.train_layer`` step by step (same batching,
-same RNG use) and only adds optional logging / snapshots.
-``check_equivalence`` verifies that it reproduces ``train_layer`` bit for bit.
+``train_cascade`` runs the same simultaneous training loop as ``train.train_one`` (``model.train_epoch``)
+and only adds logging of the per-epoch loss and weight snapshots.
 """
 
 from __future__ import annotations
@@ -68,60 +67,34 @@ class Log:
     snapshots: dict = field(default_factory=dict)    # name -> W
 
 
-def train_layer_logged(model, level, ctx, target, lr, epochs, batch, rng,
-                       snapshot_epochs=(), log: Log | None = None):
-    """Same computation as ``model.train_layer`` plus optional logging and weight snapshots."""
-    log = log if log is not None else Log()
-    layer = model.layers[level]
-    k_all = layer.nearest(target)
-    n = len(target)
-    log.snapshots["init"] = layer.W.copy()
-
-    for ep in range(1, epochs + 1):
-        perm = rng.permutation(n)
-        total = 0.0
-        for start in range(0, n - batch + 1, batch):
-            idx = perm[start:start + batch]
-            total += model.train_step(layer, ctx[idx], k_all[idx], lr)
-        log.train_epochs.append(ep)
-        log.train_loss.append(total / (n // batch * batch))
-        if ep in snapshot_epochs:
-            log.snapshots[f"epoch{ep}"] = layer.W.copy()
-        if ep == epochs:
-            log.snapshots["last"] = layer.W.copy()
-
-    log.snapshots["final"] = layer.W.copy()
-    return log
-
-
 def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epochs=(1,)):
-    """Train ``n_layers`` layers like ``train.train_one``; return model, logs and per-layer inputs."""
+    """Train ``n_layers`` layers simultaneously like ``train.train_one`` (same RNG, same epoch loop,
+    ``model.train_epoch``) and log the per-epoch loss and weight snapshots of every layer.
+
+    Returns the model, one ``Log`` per layer and, per layer, the context and residual target that the
+    fit set has under the final weights (``state``)."""
     model = make_model(data, cfg)
     rng = np.random.default_rng(SEED + 2)
-    X_fit = data["X_train"]
-    ctx, residual = X_fit, data["y_train_pos"].copy()
-    logs, state = [], []
-    for level in range(n_layers):
-        model.add_layer(residual)
-        log = train_layer_logged(
-            model, level, ctx, residual, cfg["lr"], cfg["epochs"], cfg["batch"], rng,
-            snapshot_epochs=snapshot_epochs)
-        logs.append(log)
-        state.append(dict(ctx=ctx, residual=residual))
-        residual, ctx = model.advance(level, ctx, residual, X_fit)
+    X_fit, y_fit = data["X_train"], data["y_train_pos"]
+    model.init_layers(X_fit, y_fit, n_layers)
+    logs = [Log() for _ in range(n_layers)]
+    for layer, log in zip(model.layers, logs):
+        log.snapshots["init"] = layer.W.copy()
+
+    for ep in range(1, cfg["epochs"] + 1):
+        loss = model.train_epoch(X_fit, y_fit, cfg["lr"], cfg["batch"], rng)
+        for layer, log, value in zip(model.layers, logs, loss):
+            log.train_epochs.append(ep)
+            log.train_loss.append(float(value))
+            if ep in snapshot_epochs:
+                log.snapshots[f"epoch{ep}"] = layer.W.copy()
+            if ep == cfg["epochs"]:
+                log.snapshots["last"] = layer.W.copy()
+    for layer, log in zip(model.layers, logs):
+        log.snapshots["final"] = layer.W.copy()
+
+    state = [dict(ctx=ctx, residual=residual) for ctx, residual in model.cascade_targets(X_fit, y_fit)]
     return model, logs, state
-
-
-def check_equivalence(data: dict, cfg: dict = CFG, epochs: int = 3) -> float:
-    """Max |parameter difference| between ``train_layer`` and ``train_layer_logged`` (must be 0)."""
-    a, b = make_model(data, cfg), make_model(data, cfg)
-    for m in (a, b):
-        m.add_layer(data["y_train_pos"])
-    a.train_layer(0, data["X_train"], data["y_train_pos"], cfg["lr"], epochs, cfg["batch"],
-                  np.random.default_rng(7), log_every=10 ** 6)
-    train_layer_logged(b, 0, data["X_train"], data["y_train_pos"], cfg["lr"], epochs,
-                       cfg["batch"], np.random.default_rng(7))
-    return float(np.abs(a.layers[0].W - b.layers[0].W).max())
 
 
 def set_weights(layer, snap) -> None:

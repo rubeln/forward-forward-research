@@ -11,9 +11,9 @@ gradient clipping and no padding of the candidate range.
 
 What each layer does
 --------------------
-Layer ``l`` receives a *context* (the previous layer's frozen representation
-plus the raw inputs) and a *candidate value* ``c`` for the residual it is
-responsible for, and answers one question: "does ``c`` fit this input?"::
+Layer ``l`` receives a *context* (the previous layer's representation plus the
+raw inputs) and a *candidate value* ``c`` for the residual it is responsible
+for, and answers one question: "does ``c`` fit this input?"::
 
     u   = [ context , phi(c) ]            phi: Gaussian population code
     h   = relu(u W)
@@ -27,7 +27,11 @@ Candidates
 Every layer has its own grid of ``n_grid`` evenly spaced candidate values
 spanning the [0.1 %, 99.9 %] quantile range of the residual it is trained on.
 A candidate is fed to the layer as ``n_bumps`` Gaussian activations whose
-centres are spread evenly over the same range (population coding).
+centres are spread evenly over the same range (population coding).  The code
+of a grid value depends only on its *relative* position in the range (grid and
+centres are both ``linspace(lo, hi)`` and the bump width is proportional to the
+centre spacing, so ``lo`` and ``hi`` cancel): ``grid_phi`` is therefore built
+once on the unit interval and stays valid when the range is re-fitted.
 
 Contrastive objective
 ---------------------
@@ -39,15 +43,28 @@ values are contrasted through a softmax with a cross-entropy loss::
     L   = - log p_{k*(r)}
 
 ``dL/dG_k = beta (p_k - [k = k*])`` and ``dG/dW = u^T (2h / width)`` are local
-to the layer, so the layers below stay frozen and no error is propagated
-backwards.  Weights are updated with Adam on mini-batches.
+to the layer: its context and its target are treated as constants (stop-
+gradient), so no error is propagated across a layer boundary.  Weights are
+updated with Adam on mini-batches.
+
+Simultaneous local training (no frozen layers)
+----------------------------------------------
+All layers are trained at the same time, in one epoch loop, and none is ever
+frozen.  For every mini-batch the layers are visited in order with their
+*current* weights (``train_batch``): layer ``l`` takes its context and residual
+target from the pre-update forward pass of layer ``l - 1`` and is then updated
+from its own local loss only.  Consequently the input and the target of every
+layer except the first are *non-stationary*: they keep changing while the layers
+below them learn.  A layer's candidate range is therefore re-fitted to its
+current residual at the start of every epoch (``refresh_ranges``).
 
 Readout and cascade
 -------------------
 The layer's prediction is the goodness-weighted mean over the grid,
-``sum_k p_k c_k``.  Layer 0 is trained on ``y``; layer ``l`` is trained on
-what the layers before it left unexplained.  Every layer is trained for a
-fixed number of epochs and inference uses all layers.
+``sum_k p_k c_k``.  Layer 0 is trained on ``y``; layer ``l`` is trained on what
+the layers before it currently leave unexplained, ``r_{l+1} = r_l - readout_l``,
+computed online from the same forward pass as the layer's update.  Inference
+uses all layers.
 """
 
 from __future__ import annotations
@@ -89,16 +106,25 @@ class _Adam:
 class _FFLayer:
     def __init__(self, ctx_dim: int, width: int, target: np.ndarray, n_bumps: int,
                  n_grid: int, rng: np.random.Generator):
-        lo, hi = np.quantile(target, [RANGE_QUANTILE, 1.0 - RANGE_QUANTILE])
-        self.grid = np.linspace(lo, hi, n_grid)
-        centers = np.linspace(lo, hi, n_bumps)
+        self.n_grid = int(n_grid)
+        # code of every grid value on the unit interval: range-invariant, see the module docstring
+        unit_grid = np.linspace(0.0, 1.0, self.n_grid)
+        centers = np.linspace(0.0, 1.0, n_bumps)
         sigma = 0.75 * (centers[1] - centers[0])
-        self.grid_phi = np.exp(-0.5 * ((self.grid[:, None] - centers[None, :]) / sigma) ** 2)
+        self.grid_phi = np.exp(-0.5 * ((unit_grid[:, None] - centers[None, :]) / sigma) ** 2)
+        self.set_range(target)
 
         self.ctx_dim = int(ctx_dim)
         fan_in = self.ctx_dim + n_bumps
         self.W = rng.standard_normal((fan_in, width)) * np.sqrt(2.0 / fan_in)
         self.opt = _Adam(self.W.shape)
+
+    def set_range(self, target: np.ndarray) -> None:
+        """(Re-)fit the candidate grid to the [q, 1 - q] quantile range of ``target``."""
+        lo, hi = np.quantile(target, [RANGE_QUANTILE, 1.0 - RANGE_QUANTILE])
+        if hi - lo < 1e-9:                       # constant target: keep a non-degenerate grid
+            lo, hi = lo - 1e-6, hi + 1e-6
+        self.grid = np.linspace(lo, hi, self.n_grid)
 
     def nearest(self, r: np.ndarray) -> np.ndarray:
         """Index of the grid value nearest to each ``r`` (the positive candidate)."""
@@ -126,13 +152,41 @@ class ResidualGoodnessFF:
         return self.in_size if level == 0 else self.hidden[level - 1] + self.in_size
 
     def add_layer(self, target: np.ndarray) -> _FFLayer:
-        """Append the next cascade layer, its candidate grid fitted to the current residual."""
+        """Append the next cascade layer, its candidate grid fitted to the given residual."""
         level = len(self.layers)
         layer = _FFLayer(self.ctx_dim(level), self.hidden[level], target,
                          self.n_bumps, self.n_grid, self.rng)
         self.layers.append(layer)
         self.active_depth = len(self.layers)
         return layer
+
+    def init_layers(self, X: np.ndarray, y: np.ndarray, n_layers: int | None = None) -> None:
+        """Create all layers before training: layer ``l``'s grid is fitted to the residual that the
+        (still untrained) layers below it produce."""
+        n_layers = len(self.hidden) if n_layers is None else int(n_layers)
+        ctx, residual = X, y
+        for level in range(n_layers):
+            self.add_layer(residual)
+            if level + 1 < n_layers:
+                residual, ctx = self.advance(level, ctx, residual, X)
+
+    def refresh_ranges(self, X: np.ndarray, y: np.ndarray) -> None:
+        """Re-fit every layer's candidate range to its current residual (forward pass with the current
+        weights, no learning).  The learned weights stay valid because ``grid_phi`` is range-invariant."""
+        ctx, residual = X, y
+        for level, layer in enumerate(self.layers):
+            layer.set_range(residual)
+            if level + 1 < len(self.layers):
+                residual, ctx = self.advance(level, ctx, residual, X)
+
+    def cascade_targets(self, X: np.ndarray, y: np.ndarray) -> list:
+        """Per layer ``(context, residual target)`` of the inputs ``X`` under the current weights."""
+        ctx, residual, out = X, y, []
+        for level in range(len(self.layers)):
+            out.append((ctx, residual))
+            if level + 1 < len(self.layers):
+                residual, ctx = self.advance(level, ctx, residual, X)
+        return out
 
     # ── forward pieces ──────────────────────────────────────────────────────
 
@@ -143,17 +197,19 @@ class ResidualGoodnessFF:
 
     @staticmethod
     def next_context(z_ctx: np.ndarray, X: np.ndarray) -> np.ndarray:
-        """Representation handed to the next layer: frozen, candidate-free, plus skip."""
+        """Representation handed to the next layer: candidate-free, plus the skip connection."""
         return np.concatenate((layer_norm(np.maximum(0.0, z_ctx)), X), axis=1)
 
-    # ── local training of one layer ─────────────────────────────────────────
+    # ── local training of the layers ────────────────────────────────────────
 
-    def _local_step(self, layer: _FFLayer, ctx_b: np.ndarray, k_b: np.ndarray):
-        """Contrastive goodness loss of one batch over all candidates and its local gradient."""
+    def _forward_step(self, layer: _FFLayer, ctx_b: np.ndarray, k_b: np.ndarray):
+        """Contrastive goodness loss of one batch over all candidates, its local gradient, the layer's
+        distribution over its grid and its candidate-free pre-activation (all from the same forward pass)."""
         m, width = len(ctx_b), layer.W.shape[1]
         beta = self.sharpness
+        z_ctx = self._z_ctx(layer, ctx_b)
         z_lab = layer.grid_phi @ layer.W[layer.ctx_dim:]                  # (K, width)
-        h = np.maximum(0.0, self._z_ctx(layer, ctx_b)[:, None, :] + z_lab[None, :, :])
+        h = np.maximum(0.0, z_ctx[:, None, :] + z_lab[None, :, :])
         goodness = (h * h).mean(axis=2)                                   # (m, K)
 
         p = softmax(beta * goodness)
@@ -165,30 +221,45 @@ class ResidualGoodnessFF:
         dG[rows, k_b] -= 1.0
         g_z = (beta * dG / m)[:, :, None] * (2.0 / width) * h             # (m, K, width)
         grad_W = np.concatenate((ctx_b.T @ g_z.sum(axis=1), layer.grid_phi.T @ g_z.sum(axis=0)))
+        return loss, grad_W, p, z_ctx
+
+    def _local_step(self, layer: _FFLayer, ctx_b: np.ndarray, k_b: np.ndarray):
+        """Loss of one batch and its local gradient (nothing flows to other layers)."""
+        loss, grad_W, _, _ = self._forward_step(layer, ctx_b, k_b)
         return loss, grad_W
 
-    def train_step(self, layer: _FFLayer, ctx_b: np.ndarray, k_b: np.ndarray, lr: float) -> float:
-        loss, grad_W = self._local_step(layer, ctx_b, k_b)
-        layer.W += layer.opt.delta(grad_W, lr)
-        return loss
+    def train_batch(self, X_b: np.ndarray, y_b: np.ndarray, lr: float) -> list:
+        """One simultaneous update of all layers on a mini-batch; returns each layer's summed loss.
 
-    def train_layer(self, level: int, ctx: np.ndarray, target: np.ndarray,
-                    lr: float, epochs: int, batch: int, rng: np.random.Generator,
-                    log_every: int = 10) -> None:
-        """Train one layer on its contrastive goodness objective for a fixed number of epochs."""
-        layer = self.layers[level]
-        k_all = layer.nearest(target)
-        n = len(target)
+        Layers are visited in order with their current weights.  Layer ``l + 1`` takes its context and its
+        residual target from layer ``l``'s *pre-update* forward pass (constants, no gradient), then every
+        layer is updated from its own local loss only.
+        """
+        ctx, target, losses = X_b, y_b, []
+        for level, layer in enumerate(self.layers):
+            loss, grad_W, p, z_ctx = self._forward_step(layer, ctx, layer.nearest(target))
+            if level + 1 < len(self.layers):
+                next_target = target - p @ layer.grid
+                next_ctx = self.next_context(z_ctx, X_b)
+            layer.W += layer.opt.delta(grad_W, lr)
+            losses.append(loss)
+            if level + 1 < len(self.layers):
+                ctx, target = next_ctx, next_target
+        return losses
 
-        for ep in range(1, epochs + 1):
-            perm = rng.permutation(n)
-            total = 0.0
-            for start in range(0, n - batch + 1, batch):
-                idx = perm[start:start + batch]
-                total += self.train_step(layer, ctx[idx], k_all[idx], lr)
-            if ep == 1 or ep % log_every == 0 or ep == epochs:
-                print(f"    L{level + 1} epoch {ep:>3d}/{epochs}  "
-                      f"loss={total / (n // batch * batch):.4f}")
+    def train_epoch(self, X: np.ndarray, y: np.ndarray, lr: float, batch: int,
+                    rng: np.random.Generator) -> np.ndarray:
+        """One epoch of simultaneous training: refresh the candidate ranges, then one pass of mini-batches
+        over the shuffled data.  Returns the mean loss per sample of every layer."""
+        self.refresh_ranges(X, y)
+        n = len(y)
+        batch = min(batch, n)
+        perm = rng.permutation(n)
+        total = np.zeros(len(self.layers))
+        for start in range(0, n - batch + 1, batch):       # an incomplete last batch is dropped
+            idx = perm[start:start + batch]
+            total += self.train_batch(X[idx], y[idx], lr)
+        return total / (n // batch * batch)
 
     # ── readout: goodness-weighted mean over candidates ─────────────────────
 
@@ -210,7 +281,7 @@ class ResidualGoodnessFF:
         return self.candidate_probs(level, z_ctx) @ self.layers[level].grid
 
     def advance(self, level: int, ctx: np.ndarray, residual: np.ndarray, X: np.ndarray):
-        """Subtract layer ``level``'s readout from the residual and build the next context."""
+        """Subtract layer ``level``'s readout from the residual and build the next layer's context."""
         z_ctx = self._z_ctx(self.layers[level], ctx)
         return residual - self.readout(level, z_ctx), self.next_context(z_ctx, X)
 

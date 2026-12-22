@@ -3,14 +3,14 @@ FF-MSE - the naive Forward-Forward regression baseline
 =======================================================
 "FF-Baseline" / "FF-MSE" of the FFR paper (arXiv:2606.03927, start of section 4.1 and
 Tables 1-2).  It is the "most intuitive adaptation of FF to regression": keep FF's local,
-layer-wise training but replace the positive/negative contrast with a plain regression loss on
+local training but replace the positive/negative contrast with a plain regression loss on
 the layer's own activations.  There are no probe pairs, no negative samples, no ordinal soft
 labels and no competition between neuron groups; that is exactly what the competitive FFR
 objective (and this repository's ``ff_residual_goodness_landscape``) adds on top.
 
 What each layer does (paper section 4.1 and appendix A.4: linear -> ReLU -> normalisation)
 -------------------------------------------------------------------------------------------
-Layer ``l`` receives the normalised, frozen activity of the layer below::
+Layer ``l`` receives the normalised activity of the layer below, treated as a constant::
 
     h        = relu(a W + b)
     y_hat_l  = mean_j h_j                      the layer's own scalar estimate
@@ -18,8 +18,17 @@ Layer ``l`` receives the normalised, frozen activity of the layer below::
     a_next   = norm(h)                         what the next layer receives
 
 ``dL_l/dW`` only involves this layer's input and activations, so the gradient never crosses a
-layer boundary.  Layers are trained greedily, one after the other, with Adam on mini-batches;
-a trained layer is frozen and its normalised activity becomes the next layer's input.
+layer boundary (stop-gradient on every input).
+
+Simultaneous local training (no freezing)
+-----------------------------------------
+No layer is ever frozen.  All layers, and the linear head, are trained together with Adam in one
+epoch loop: every mini-batch is pushed through the layers in order, each layer takes one local
+update from its own loss, and the next layer receives the *current* normalised activity of the
+layer below, which keeps changing while that layer trains.  The input distribution of a layer is
+therefore non-stationary during training (a deeper layer chases a moving input), which is the
+price of dropping the greedy, one-layer-at-a-time schedule.  Every layer, and the head, gets the
+same number of epochs and updates.
 
 Target: like the paper (appendix A.4) every loss, the layers' and the head's, is computed on the
 target rescaled to [0, 1] with the training minimum and range.  ``predict`` maps back to the
@@ -29,9 +38,9 @@ Normalisation (appendix A.4: "group-wise or batch normalization")
 -----------------------------------------------------------------
 * ``norm="group"`` (default; the paper's FF-MSE "uses grouped neurons"): Eq. (6), every neuron
   group is normalised to zero mean / unit variance over its own units, per sample.
-* ``norm="batch"``: every unit is normalised over the training set.  Layers are frozen one at
-  a time, so the population mean / variance of the finished layer is computed once when it is
-  frozen and then used for training the next layer and for inference alike.
+* ``norm="batch"``: every unit is normalised over the mini-batch while training and with running
+  population statistics (exponential moving average of the batch statistics) at inference.  The
+  statistics follow the layer while it trains, since there is no frozen layer to compute them on.
 
 The learnable scale and shift of Eq. (6) are omitted (fixed to 1 and 0): the local loss is
 computed *before* the normalisation, so they would never receive a gradient.  Computing the
@@ -47,9 +56,9 @@ least two units) and each group reports its goodness, the mean squared activatio
     g_{l,k} = mean_{j in group k} h_j^2
 
 The goodness vectors of all layers are concatenated and a single linear head predicts the
-target with MSE.  The head is the only place where layers meet, it is trained on the detached
-(frozen) goodness vectors, and the hidden layers never see its gradient.  Prediction is the
-head output only (no per-layer ensemble).
+target with MSE.  The head is trained on the detached goodness vectors (computed with the
+current weights of the layers, before their update), the hidden layers never see its gradient.
+Prediction is the head output only (no per-layer ensemble).
 
 Note: the appendix also mentions a per-group MSE for FF-MSE.  This implementation uses the
 layer-wide mean of section 4.1; groups only define the normalisation and the head's features.
@@ -63,6 +72,7 @@ EPS = 1e-8
 NORM_EPS = 1e-5           # epsilon of the normalisation (paper Eq. 6)
 GROUP_BASE_EXP = 4        # K_1 = 2^4 = 16, doubled every layer (paper Eq. 5)
 NORMS = ("group", "batch")
+BN_MOMENTUM = 0.1         # running-statistics update of the batch normalisation
 
 
 def default_groups(n_layers: int) -> tuple:
@@ -102,9 +112,10 @@ class _Layer:
         for k in range(n_groups):
             self.G[bounds[k]:bounds[k + 1], k] = 1.0 / (bounds[k + 1] - bounds[k])
         self.M = (self.G > 0).astype(np.float64).T
-        # population statistics of batch normalisation, set when the layer is frozen
+        # running population statistics of batch normalisation (updated while the layer trains)
         self.mu = np.zeros(width)
         self.var = np.ones(width)
+        self.stat_steps = 0
 
 
 class _Head:
@@ -173,20 +184,33 @@ class FFMSERegressor:
         layer = self.layers[level]
         return np.maximum(0.0, a @ layer.W + layer.b)
 
-    def freeze(self, level: int, h: np.ndarray) -> None:
-        """Called once a layer is trained: batch normalisation takes its population statistics."""
+    def set_statistics(self, level: int, h: np.ndarray) -> None:
+        """Set the batch-normalisation population statistics of a layer to those of ``h`` (diagnostics)."""
         if self.norm == "batch":
             layer = self.layers[level]
             layer.mu = h.mean(axis=0)
             layer.var = np.maximum(0.0, (h * h).mean(axis=0) - layer.mu * layer.mu)
+            layer.stat_steps = 1
 
-    def normalize(self, level: int, h: np.ndarray) -> np.ndarray:
-        """What the next layer receives: group-wise (paper Eq. 6) or batch normalisation of ``h``."""
+    def normalize(self, level: int, h: np.ndarray, train: bool = False) -> np.ndarray:
+        """What the next layer receives: group-wise (paper Eq. 6) or batch normalisation of ``h``.
+
+        Batch normalisation uses the statistics of ``h`` itself while training (and updates the running
+        statistics from them) and the running statistics otherwise.
+        """
         layer = self.layers[level]
         if self.norm == "group":
             mu = h @ layer.G                                            # group mean, (n, K)
             var = np.maximum(0.0, (h * h) @ layer.G - mu * mu)          # group variance
             return (h - mu @ layer.M) / np.sqrt(var @ layer.M + NORM_EPS)
+        if train:
+            mu = h.mean(axis=0)
+            var = np.maximum(0.0, (h * h).mean(axis=0) - mu * mu)
+            m = BN_MOMENTUM if layer.stat_steps else 1.0                # first batch initialises the statistics
+            layer.mu = (1.0 - m) * layer.mu + m * mu
+            layer.var = (1.0 - m) * layer.var + m * var
+            layer.stat_steps += 1
+            return (h - mu) / np.sqrt(var + NORM_EPS)
         return (h - layer.mu) / np.sqrt(layer.var + NORM_EPS)
 
     def group_features(self, level: int, h: np.ndarray) -> np.ndarray:
@@ -210,22 +234,7 @@ class FFMSERegressor:
         layer.b += layer.opt_b.delta(grad_b, lr)
         return loss
 
-    def train_layer(self, level: int, a: np.ndarray, t: np.ndarray, lr: float, epochs: int,
-                    batch: int, rng: np.random.Generator, log_every: int = 10) -> None:
-        """Train one layer on its local MSE for a fixed number of epochs (``t`` is the [0, 1] target)."""
-        n = len(t)
-        batch = min(batch, n)
-        for ep in range(1, epochs + 1):
-            perm = rng.permutation(n)
-            total = 0.0
-            for start in range(0, n - batch + 1, batch):
-                idx = perm[start:start + batch]
-                total += self.train_step(level, a[idx], t[idx], lr)
-            self.history["layers"][level].append(total / (n // batch * batch))
-            if ep == 1 or ep % log_every == 0 or ep == epochs:
-                print(f"    L{level + 1} epoch {ep:>3d}/{epochs}  local MSE={self.history['layers'][level][-1]:.4f}")
-
-    # ── training of the head on the frozen goodness vectors ─────────────────
+    # ── head on the goodness vectors ────────────────────────────────────────
 
     def head_step(self, F_b: np.ndarray, t_b: np.ndarray, lr: float) -> float:
         head = self.head
@@ -235,20 +244,49 @@ class FFMSERegressor:
         head.b_out += head.opt_b.delta(g.sum(keepdims=True), lr)
         return float((e * e).sum())
 
-    def train_head(self, F: np.ndarray, t: np.ndarray, lr: float, epochs: int, batch: int,
-                   rng: np.random.Generator, log_every: int = 10) -> None:
-        """MSE regression of the [0, 1] target from the detached, concatenated group goodness."""
+    # ── simultaneous training of all layers and the head ────────────────────
+
+    def train_batch(self, a_b: np.ndarray, t_b: np.ndarray, lr: float):
+        """One mini-batch of simultaneous local training; ``a_b`` is layer 1's normalised input.
+
+        Every layer is updated from its own local loss on the *current* normalised activity of the layer
+        below (computed with the weights from before this update, treated as a constant), then the head
+        is updated on the concatenated goodness of the same pre-update activities.  Returns the local
+        loss (sum of squared errors) of every layer and of the head.
+        """
+        a, feats, losses = a_b, [], []
+        for level in range(len(self.layers)):
+            h = self.activity(level, a)
+            feats.append(self.group_features(level, h))
+            losses.append(self.train_step(level, a, t_b, lr))
+            if level + 1 < len(self.layers):
+                a = self.normalize(level, h, train=True)
+        return losses, self.head_step(np.concatenate(feats, axis=1), t_b, lr)
+
+    def train(self, A: np.ndarray, t: np.ndarray, lr: float, epochs: int, batch: int,
+              rng: np.random.Generator, log_every: int = 10, on_epoch=None) -> None:
+        """Train all layers and the head together for ``epochs`` epochs (``A``: layer 1's normalised
+        inputs, ``t``: the [0, 1] target); ``on_epoch(ep)`` is called after every epoch."""
         n = len(t)
         batch = min(batch, n)
+        used = n // batch * batch
         for ep in range(1, epochs + 1):
             perm = rng.permutation(n)
-            total = 0.0
+            tot, tot_head = np.zeros(len(self.layers)), 0.0
             for start in range(0, n - batch + 1, batch):
                 idx = perm[start:start + batch]
-                total += self.head_step(F[idx], t[idx], lr)
-            self.history["head"].append(total / (n // batch * batch))
+                losses, head_loss = self.train_batch(A[idx], t[idx], lr)
+                tot += losses
+                tot_head += head_loss
+            for level in range(len(self.layers)):
+                self.history["layers"][level].append(float(tot[level]) / used)
+            self.history["head"].append(tot_head / used)
             if ep == 1 or ep % log_every == 0 or ep == epochs:
-                print(f"    head epoch {ep:>3d}/{epochs}  MSE={self.history['head'][-1]:.4f}")
+                print(f"    epoch {ep:>3d}/{epochs}  local MSE " +
+                      "  ".join(f"L{lv + 1}={self.history['layers'][lv][-1]:.4f}" for lv in range(len(self.layers))) +
+                      f"  head MSE={self.history['head'][-1]:.4f}")
+            if on_epoch is not None:
+                on_epoch(ep)
 
     # ── inference ───────────────────────────────────────────────────────────
 
