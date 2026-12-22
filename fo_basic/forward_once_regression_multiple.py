@@ -34,18 +34,20 @@ import functools
 import io
 import os
 import pickle
-import zipfile
 import urllib.request
+import zipfile
+
+import matplotlib
 import numpy as np
-import matplotlib; matplotlib.use("Agg")
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from perf_tracker import PerfRun, count_flops, peak_bytes
 from sklearn.preprocessing import StandardScaler
 
 # ─── Seed & Hyperparameters ──────────────────────────────────────────────────
 
-SEED      = 42
-np.random.seed(SEED)
+SEED = 42
 
 
 def seed_list(n: int) -> list:
@@ -57,29 +59,38 @@ def seed_suffix(seed: int) -> str:
     """File-name suffix of a seed: empty for the base seed so legacy names stay valid."""
     return "" if seed == SEED else f"_s{seed}"
 
-HIDDEN    = [64, 32, 16]   # Hidden layers (identical for FO & Adam)
-MAX_EP    = 200
-SPLIT     = 0.20
+
+HIDDEN = [64, 32, 16]  # Hidden layers (identical for FO & Adam)
+MAX_EP = 200
+SPLIT = 0.20
 
 # Forward-Once
-LR_FO     = 0.8e-3
-LR_OUT    = 0.8e-2
+LR_FO = 0.8e-3
+LR_OUT = 0.8e-2
 GRAD_CLIP = 1.0
 
 # Adam
-ADAM_LR   = 1e-3
-B1, B2    = 0.9, 0.999
-EPS_ADAM  = 1e-8
+ADAM_LR = 1e-3
+B1, B2 = 0.9, 0.999
+EPS_ADAM = 1e-8
 
-OUT_DIR   = "results_plots"
+OUT_DIR = "results_plots"
 MODELS_DIR = "trained_models"  # Directory to save the final-epoch models
-PROJECT   = "fo_basic"
+PROJECT = "fo_basic"
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-MACHINE_TOOL_WEAR_CSV = os.path.join(_HERE, "..", "legacy", "prior_research", "ff_playground", "src",
-                                     "datasets_csv", "machine_tool_wear.csv")
-UJI_INDOOR_LOC_CSV    = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
-UJI_TEST_CSV          = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")
+MACHINE_TOOL_WEAR_CSV = os.path.join(
+    _HERE,
+    "..",
+    "legacy",
+    "prior_research",
+    "ff_playground",
+    "src",
+    "datasets_csv",
+    "machine_tool_wear.csv",
+)
+UJI_INDOOR_LOC_CSV = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "trainingData.csv")
+UJI_TEST_CSV = os.path.join(_HERE, "..", "datasets", "UJIIndoorLoc", "validationData.csv")
 UJI_NAME = "UJIIndoorLoc"
 
 
@@ -87,6 +98,7 @@ UJI_NAME = "UJIIndoorLoc"
 def _uji_test_arrays():
     """validationData.csv: the held-out UJI test set (same columns as trainingData.csv)."""
     import pandas as pd
+
     df = pd.read_csv(UJI_TEST_CSV)
     X = df[[f"WAP{i:03d}" for i in range(1, 521)]].values.astype(np.float64)
     X[X == 100] = -105.0
@@ -100,17 +112,21 @@ def uji_test(dname: str, oname: str):
     X, Y = _uji_test_arrays()
     return X, Y[:, ["Longitude", "Latitude"].index(oname)]
 
-VALID_MODES = ("forward_once", "adam") # "adam"
+
+VALID_MODES = ("forward_once", "adam")  # "adam"
 MODES = list(VALID_MODES)  # default: train both; override via --modes
 
 
 # ─── Helper functions ────────────────────────────────────────────────────────
 
+
 def l2_norm(x: np.ndarray) -> np.ndarray:
     return x / (np.linalg.norm(x) + 1e-8)
 
+
 def relu(x: np.ndarray) -> np.ndarray:
     return np.maximum(0.0, x)
+
 
 def bias_norm(h: np.ndarray) -> np.ndarray:
     """Appends a bias neuron (value 1) and applies L2 normalization."""
@@ -118,6 +134,7 @@ def bias_norm(h: np.ndarray) -> np.ndarray:
 
 
 # ─── Forward-Once Regressor ─────────────────────────────────────────────────
+
 
 class ForwardOnceRegressor:
     """
@@ -138,12 +155,12 @@ class ForwardOnceRegressor:
 
     def __init__(self, in_size: int, seed: int = SEED):
         rng = np.random.default_rng(seed)
-        self.sizes = [in_size] + HIDDEN        # e.g. [10, 64, 32, 16]
-        self.nh    = len(self.sizes) - 1
+        self.sizes = [in_size] + HIDDEN  # e.g. [10, 64, 32, 16]
+        self.nh = len(self.sizes) - 1
         self.W: list = []
-        for l in range(self.nh):
-            fi = self.sizes[l] + 1             # +1 for built-in bias neuron
-            fo = self.sizes[l + 1]
+        for layer in range(self.nh):
+            fi = self.sizes[layer] + 1  # +1 for built-in bias neuron
+            fo = self.sizes[layer + 1]
             self.W.append(rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi))
         out_in = self.sizes[-1] + 1
         self.w_out = rng.standard_normal(out_in) * np.sqrt(2.0 / out_in)
@@ -152,8 +169,8 @@ class ForwardOnceRegressor:
     def _forward(self, x: np.ndarray):
         h_n = bias_norm(x)
         h_ins, acts, zs = [h_n.copy()], [], []
-        for l in range(self.nh):
-            z = h_n @ self.W[l]
+        for layer in range(self.nh):
+            z = h_n @ self.W[layer]
             h = relu(z)
             zs.append(z)
             acts.append(h.copy())
@@ -168,13 +185,13 @@ class ForwardOnceRegressor:
     def train_sample(self, x: np.ndarray, y_true: float):
         y_pred, acts, zs, h_ins = self._forward(x)
         e = y_pred - float(y_true)
-        for l in range(self.nh):
-            rmask = (zs[l] > 0.0).astype(np.float64)
-            d     = e * 2.0 * acts[l] * rmask
-            dn    = np.linalg.norm(d)
+        for layer in range(self.nh):
+            rmask = (zs[layer] > 0.0).astype(np.float64)
+            d = e * 2.0 * acts[layer] * rmask
+            dn = np.linalg.norm(d)
             if dn > GRAD_CLIP:
                 d *= GRAD_CLIP / dn
-            self.W[l] -= LR_FO * np.outer(h_ins[l], d)
+            self.W[layer] -= LR_FO * np.outer(h_ins[layer], d)
 
         # Local head update
         ec = np.clip(e, -GRAD_CLIP, GRAD_CLIP)
@@ -183,6 +200,7 @@ class ForwardOnceRegressor:
 
 
 # ─── Adam Backprop Regressor ─────────────────────────────────────────────────
+
 
 class AdamRegressor:
     """
@@ -196,26 +214,26 @@ class AdamRegressor:
     def __init__(self, in_size: int, seed: int = SEED):
         rng = np.random.default_rng(seed)
         self.sizes = [in_size] + HIDDEN + [1]  # e.g. [10, 64, 32, 16, 1]
-        self.nl    = len(self.sizes) - 1
+        self.nl = len(self.sizes) - 1
         self.W, self.b = [], []
-        for l in range(self.nl):
-            fi, fo = self.sizes[l], self.sizes[l + 1]
+        for layer in range(self.nl):
+            fi, fo = self.sizes[layer], self.sizes[layer + 1]
             self.W.append(rng.standard_normal((fi, fo)) * np.sqrt(2.0 / fi))
             self.b.append(np.zeros(fo))
         self.mW = [np.zeros_like(w) for w in self.W]
         self.vW = [np.zeros_like(w) for w in self.W]
         self.mb = [np.zeros_like(b) for b in self.b]
         self.vb = [np.zeros_like(b) for b in self.b]
-        self.t  = 0
+        self.t = 0
 
     def _forward(self, x: np.ndarray):
         acts = [x.copy()]
-        zs   = []
-        h    = x.copy()
-        for l in range(self.nl):
-            z = h @ self.W[l] + self.b[l]
+        zs = []
+        h = x.copy()
+        for layer in range(self.nl):
+            z = h @ self.W[layer] + self.b[layer]
             zs.append(z)
-            h = relu(z) if l < self.nl - 1 else z   # last layer: linear
+            h = relu(z) if layer < self.nl - 1 else z  # last layer: linear
             acts.append(h.copy())
         return float(acts[-1][0]), acts, zs
 
@@ -228,33 +246,34 @@ class AdamRegressor:
         # dL/d_output = (y_pred - y_true)  for L = 0.5*(y_pred-y_true)^2
         delta = np.array([y_pred - float(y_true)])
 
-        for l in reversed(range(self.nl)):
-            dW = np.outer(acts[l], delta)    # gradient W[l]
-            db = delta.copy()                # gradient b[l]
-            if l > 0:
+        for layer in reversed(range(self.nl)):
+            dW = np.outer(acts[layer], delta)  # gradient W[layer]
+            db = delta.copy()  # gradient b[layer]
+            if layer > 0:
                 # Gradient towards the input: through the ReLU of the previous layer
-                delta  = delta @ self.W[l].T
-                delta *= (zs[l - 1] > 0).astype(np.float64)   # ReLU'
+                delta = delta @ self.W[layer].T
+                delta *= (zs[layer - 1] > 0).astype(np.float64)  # ReLU'
 
             # Adam moment estimates
             t = self.t
-            self.mW[l] = B1 * self.mW[l] + (1 - B1) * dW
-            self.vW[l] = B2 * self.vW[l] + (1 - B2) * dW ** 2
-            self.mb[l] = B1 * self.mb[l] + (1 - B1) * db
-            self.vb[l] = B2 * self.vb[l] + (1 - B2) * db ** 2
+            self.mW[layer] = B1 * self.mW[layer] + (1 - B1) * dW
+            self.vW[layer] = B2 * self.vW[layer] + (1 - B2) * dW**2
+            self.mb[layer] = B1 * self.mb[layer] + (1 - B1) * db
+            self.vb[layer] = B2 * self.vb[layer] + (1 - B2) * db**2
             # Bias correction
-            mWh = self.mW[l] / (1.0 - B1 ** t)
-            vWh = self.vW[l] / (1.0 - B2 ** t)
-            mbh = self.mb[l] / (1.0 - B1 ** t)
-            vbh = self.vb[l] / (1.0 - B2 ** t)
+            mWh = self.mW[layer] / (1.0 - B1**t)
+            vWh = self.vW[layer] / (1.0 - B2**t)
+            mbh = self.mb[layer] / (1.0 - B1**t)
+            vbh = self.vb[layer] / (1.0 - B2**t)
             # Parameter update
-            self.W[l] -= ADAM_LR * mWh / (np.sqrt(vWh) + EPS_ADAM)
-            self.b[l] -= ADAM_LR * mbh / (np.sqrt(vbh) + EPS_ADAM)
+            self.W[layer] -= ADAM_LR * mWh / (np.sqrt(vWh) + EPS_ADAM)
+            self.b[layer] -= ADAM_LR * mbh / (np.sqrt(vbh) + EPS_ADAM)
 
 
 # ─── Synthetic fallback ──────────────────────────────────────────────────
 
 # ─── Dataset loaders ────────────────────────────────────────────────────────
+
 
 def _fetch(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -266,34 +285,39 @@ def load_diabetes():
     """10 features | Target: disease progression (scaled)"""
     try:
         from sklearn.datasets import load_diabetes as _ld
+
         d = _ld()
         print("  Diabetes: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        raise RuntimeError(f"Diabetes: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Diabetes: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_energy_efficiency():
     """8 features | Targets: Heating Load (Y1), Cooling Load (Y2)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/00242/ENB2012_data.xlsx")
+    url = "https://archive.ics.uci.edu/ml/machine-learning-databases/00242/ENB2012_data.xlsx"
     try:
         import pandas as pd
+
         df = pd.read_excel(io.BytesIO(_fetch(url)), engine="openpyxl")
-        X  = df.iloc[:, :8].values.astype(np.float64)
-        Y  = df.iloc[:, 8:10].values.astype(np.float64)
+        X = df.iloc[:, :8].values.astype(np.float64)
+        Y = df.iloc[:, 8:10].values.astype(np.float64)
         print("  Energy Efficiency: loaded via UCI")
         return X, Y
     except Exception as e:
-        raise RuntimeError(f"Energy Efficiency: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Energy Efficiency: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_superconductivity():
     """81 features | Target: critical temperature"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/00464/superconduct.zip")
+    url = "https://archive.ics.uci.edu/ml/machine-learning-databases/00464/superconduct.zip"
     try:
         import pandas as pd
+
         zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
         with zf.open("train.csv") as f:
             df = pd.read_csv(f)
@@ -302,111 +326,158 @@ def load_superconductivity():
         print("  Superconductivity: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Superconductivity: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Superconductivity: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_california_housing():
     """8 features | Target: median house prices (MedHouseVal, in $100,000s)"""
     try:
         from sklearn.datasets import fetch_california_housing
+
         d = fetch_california_housing()
         print("  California Housing: loaded via sklearn.datasets")
         return d.data.astype(np.float64), d.target.astype(np.float64)
     except Exception as e:
-        raise RuntimeError(f"California Housing: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"California Housing: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_concrete():
     """8 features | Target: compressive strength (MPa)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/concrete/compressive/Concrete_Data.xls")
+    url = (
+        "https://archive.ics.uci.edu/ml/machine-learning-databases"
+        "/concrete/compressive/Concrete_Data.xls"
+    )
     try:
         import pandas as pd
+
         df = pd.read_excel(io.BytesIO(_fetch(url)), engine="xlrd")
-        X  = df.iloc[:, :8].values.astype(np.float64)
-        y  = df.iloc[:, 8].values.astype(np.float64)
+        X = df.iloc[:, :8].values.astype(np.float64)
+        y = df.iloc[:, 8].values.astype(np.float64)
         print("  Concrete: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Concrete: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Concrete: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_airfoil():
     """5 features | Target: sound pressure level (dB)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/00291/airfoil_self_noise.dat")
+    url = "https://archive.ics.uci.edu/ml/machine-learning-databases/00291/airfoil_self_noise.dat"
     try:
         import pandas as pd
+
         df = pd.read_csv(io.BytesIO(_fetch(url)), sep="\t", header=None)
-        X  = df.iloc[:, :5].values.astype(np.float64)
-        y  = df.iloc[:, 5].values.astype(np.float64)
+        X = df.iloc[:, :5].values.astype(np.float64)
+        y = df.iloc[:, 5].values.astype(np.float64)
         print("  Airfoil: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Airfoil: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Airfoil: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_wine_quality():
     """11 features | Target: wine quality (0–10)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/wine-quality/winequality-red.csv")
+    url = (
+        "https://archive.ics.uci.edu/ml/machine-learning-databases/wine-quality/winequality-red.csv"
+    )
     try:
         import pandas as pd
+
         df = pd.read_csv(io.BytesIO(_fetch(url)), sep=";")
-        X  = df.iloc[:, :11].values.astype(np.float64)
-        y  = df.iloc[:, 11].values.astype(np.float64)
+        X = df.iloc[:, :11].values.astype(np.float64)
+        y = df.iloc[:, 11].values.astype(np.float64)
         print("  Wine Quality: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Wine Quality: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Wine Quality: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_bike_sharing():
     """12 features | Target: number of bike rentals (cnt)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/00275/Bike-Sharing-Dataset.zip")
+    url = "https://archive.ics.uci.edu/ml/machine-learning-databases/00275/Bike-Sharing-Dataset.zip"
     try:
         import pandas as pd
+
         zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
         with zf.open("hour.csv") as f:
             df = pd.read_csv(f)
-        feats = ["season", "yr", "mnth", "hr", "holiday", "weekday",
-                 "workingday", "weathersit", "temp", "atemp", "hum", "windspeed"]
+        feats = [
+            "season",
+            "yr",
+            "mnth",
+            "hr",
+            "holiday",
+            "weekday",
+            "workingday",
+            "weathersit",
+            "temp",
+            "atemp",
+            "hum",
+            "windspeed",
+        ]
         X = df[feats].values.astype(np.float64)
         y = df["cnt"].values.astype(np.float64)
         print("  Bike Sharing: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Bike Sharing: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Bike Sharing: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_auto_mpg():
     """7 features | Target: fuel consumption (mpg)"""
-    url = ("https://archive.ics.uci.edu/ml/machine-learning-databases"
-           "/auto-mpg/auto-mpg.data")
+    url = "https://archive.ics.uci.edu/ml/machine-learning-databases/auto-mpg/auto-mpg.data"
     try:
         import pandas as pd
-        cols = ["mpg", "cylinders", "displacement", "horsepower", "weight",
-                "acceleration", "model_year", "origin", "car_name"]
-        df = pd.read_csv(io.BytesIO(_fetch(url)), sep=r"\s+",
-                         names=cols, na_values="?")
+
+        cols = [
+            "mpg",
+            "cylinders",
+            "displacement",
+            "horsepower",
+            "weight",
+            "acceleration",
+            "model_year",
+            "origin",
+            "car_name",
+        ]
+        df = pd.read_csv(io.BytesIO(_fetch(url)), sep=r"\s+", names=cols, na_values="?")
         df = df.drop(columns=["car_name"]).dropna()
-        feat_cols = ["cylinders", "displacement", "horsepower", "weight",
-                     "acceleration", "model_year", "origin"]
+        feat_cols = [
+            "cylinders",
+            "displacement",
+            "horsepower",
+            "weight",
+            "acceleration",
+            "model_year",
+            "origin",
+        ]
         X = df[feat_cols].values.astype(np.float64)
         y = df["mpg"].values.astype(np.float64)
         print("  Auto MPG: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Auto MPG: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Auto MPG: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_appliances_energy():
     """27 features | Target: appliance energy use (Wh)"""
-    url = ("https://archive.ics.uci.edu/static/public/374"
-           "/appliances+energy+prediction.zip")
+    url = "https://archive.ics.uci.edu/static/public/374/appliances+energy+prediction.zip"
     try:
         import pandas as pd
+
         zf = zipfile.ZipFile(io.BytesIO(_fetch(url)))
         with zf.open("energydata_complete.csv") as f:
             df = pd.read_csv(f)
@@ -415,13 +486,16 @@ def load_appliances_energy():
         print("  Appliances Energy: loaded via UCI")
         return X, y
     except Exception as e:
-        raise RuntimeError(f"Appliances Energy: download or parse failed, refusing a synthetic fallback ({e})") from e
+        raise RuntimeError(
+            f"Appliances Energy: download or parse failed, refusing a synthetic fallback ({e})"
+        ) from e
 
 
 def load_machine_tool_wear():
     """151 features | Target: tool flank wear Vb (mm)
     Two columns (CV3.X_SK, CV3.X_KURT) are missing in 571 of 2054 rows and are dropped."""
     import pandas as pd
+
     df = pd.read_csv(MACHINE_TOOL_WEAR_CSV)
     y = df["Vb"].values.astype(np.float64)
     X = df.drop(columns=["Vb"]).dropna(axis=1).values.astype(np.float64)
@@ -433,6 +507,7 @@ def load_uji_indoor_loc():
     """520 features | Targets: LONGITUDE, LATITUDE (UTM metres) -> 2 separate networks
     WAP RSSI features: 100 = access point not detected, replaced by -105 (below the weakest -104 dBm)."""
     import pandas as pd
+
     df = pd.read_csv(UJI_INDOOR_LOC_CSV)
     X = df[[f"WAP{i:03d}" for i in range(1, 521)]].values.astype(np.float64)
     X[X == 100] = -105.0
@@ -443,20 +518,27 @@ def load_uji_indoor_loc():
 
 # ─── Performance tracking (FLOPs & memory) ─────────────────────────────────
 
+
 def _probe(model, x: np.ndarray, y: float) -> dict:
     """Measures FLOPs/peak memory per update (1 sample) and per inference (1 sample) on copies."""
-    step  = lambda m, a, b: m.train_sample(a, b)   # noqa: E731
-    infer = lambda m, a: m.predict(a)              # noqa: E731
-    return {"step": count_flops(step, model, x, y),
-            "infer": count_flops(infer, model, x),
-            "peak": {"train_step": peak_bytes(step, model, x, y),
-                     "inference": peak_bytes(infer, model, x)}}
+    step = lambda m, a, b: m.train_sample(a, b)  # noqa: E731
+    infer = lambda m, a: m.predict(a)  # noqa: E731
+    return {
+        "step": count_flops(step, model, x, y),
+        "infer": count_flops(infer, model, x),
+        "peak": {
+            "train_step": peak_bytes(step, model, x, y),
+            "inference": peak_bytes(infer, model, x),
+        },
+    }
 
 
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
-def run_experiment(X: np.ndarray, y: np.ndarray,
-                   dname: str, oname: str, modes=MODES, seed: int = SEED):
+
+def run_experiment(
+    X: np.ndarray, y: np.ndarray, dname: str, oname: str, modes=MODES, seed: int = SEED
+):
     """
     Trains the models selected in `modes` ("forward_once", "adam", or both)
     for MAX_EP episodes each on one dataset and saves a comparison PNG plot.
@@ -464,32 +546,32 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     unknown = set(modes) - set(VALID_MODES)
     if unknown:
         raise ValueError(f"unknown mode(s) {unknown}; choices: {VALID_MODES}")
-    rng    = np.random.default_rng(seed)
-    test   = uji_test(dname, oname)
-    if test is None:   # seeded 80/20 split of the whole dataset
-        idx    = rng.permutation(len(X))
+    rng = np.random.default_rng(seed)
+    test = uji_test(dname, oname)
+    if test is None:  # seeded 80/20 split of the whole dataset
+        idx = rng.permutation(len(X))
         n_test = int(len(X) * SPLIT)
-        X_te, y_te = X[idx[:n_test]],  y[idx[:n_test]]
+        X_te, y_te = X[idx[:n_test]], y[idx[:n_test]]
         X_tr, y_tr = X[idx[n_test:]], y[idx[n_test:]]
-    else:              # UJIIndoorLoc: trainingData.csv trains, validationData.csv tests
+    else:  # UJIIndoorLoc: trainingData.csv trains, validationData.csv tests
         X_tr, y_tr = X, y
         X_te, y_te = test
 
-    sc   = StandardScaler()
+    sc = StandardScaler()
     X_tr = sc.fit_transform(X_tr)
     X_te = sc.transform(X_te)
-    if test is None:   # target standardised with the training mean / std
+    if test is None:  # target standardised with the training mean / std
         ym = y_tr.mean()
         ys = y_tr.std() + 1e-8
-    else:              # target min-max scaled to [0, 1] with the training minimum and range
+    else:  # target min-max scaled to [0, 1] with the training minimum and range
         ym = y_tr.min()
         ys = y_tr.max() - y_tr.min() + 1e-8
     y_trs = (y_tr - ym) / ys
     y_tes = (y_te - ym) / ys
 
     in_sz = X_tr.shape[1]
-    tag   = f"{dname}/{oname}"
-    arch  = f"{in_sz}→" + "→".join(str(h) for h in HIDDEN) + "→1"
+    tag = f"{dname}/{oname}"
+    arch = f"{in_sz}→" + "→".join(str(h) for h in HIDDEN) + "→1"
 
     print(f"\n  Architecture: {arch}  |  n_train={len(X_tr)}  n_test={len(X_te)}")
 
@@ -498,12 +580,13 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     # ── Forward-Once ──────────────────────────────────────────────────────
     if "forward_once" in modes:
-        fo     = ForwardOnceRegressor(in_sz, seed)
+        fo = ForwardOnceRegressor(in_sz, seed)
         rng_fo = np.random.default_rng(seed + 1)
 
         print(f"\n  [Forward-Once] {tag}")
-        perf_fo = PerfRun(PROJECT, dname, oname, "forward_once", arch,
-                           data=(X_tr, y_trs, X_te, y_tes))
+        perf_fo = PerfRun(
+            PROJECT, dname, oname, "forward_once", arch, data=(X_tr, y_trs, X_te, y_tes)
+        )
         probe_fo = _probe(fo, X_tr[0], y_trs[0])
         for ep in range(1, MAX_EP + 1):
             perm = rng_fo.permutation(len(X_tr))
@@ -517,23 +600,26 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
             fo_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             fo_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
             if ep == 1 or ep % 50 == 0:
-                print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={fo_tr_hist[-1]:.4f}"
-                      f"  Test={fo_te_hist[-1]:.4f}")
+                print(
+                    f"    ep {ep:>3d}/{MAX_EP}  |  Train={fo_tr_hist[-1]:.4f}"
+                    f"  Test={fo_te_hist[-1]:.4f}"
+                )
         print(f"  -> Forward-Once final epoch {MAX_EP}/{MAX_EP}  (Test MSE={fo_te_hist[-1]:.4f})")
         if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
-            perf_fo.finish(fo, inference=probe_fo["infer"],
-                           peak=probe_fo["peak"],
-                           extra={"epochs_run": MAX_EP,
-                                  "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
+            perf_fo.finish(
+                fo,
+                inference=probe_fo["infer"],
+                peak=probe_fo["peak"],
+                extra={"epochs_run": MAX_EP, "n_updates": MAX_EP * len(X_tr), "batch_size": 1},
+            )
 
     # ── Adam ──────────────────────────────────────────────────────────────
     if "adam" in modes:
-        ad      = AdamRegressor(in_sz, seed)
-        rng_ad  = np.random.default_rng(seed + 1)   # same order as FO
+        ad = AdamRegressor(in_sz, seed)
+        rng_ad = np.random.default_rng(seed + 1)  # same order as FO
 
         print(f"\n  [Adam] {tag}")
-        perf_ad = PerfRun(PROJECT, dname, oname, "adam", arch,
-                           data=(X_tr, y_trs, X_te, y_tes))
+        perf_ad = PerfRun(PROJECT, dname, oname, "adam", arch, data=(X_tr, y_trs, X_te, y_tes))
         probe_ad = _probe(ad, X_tr[0], y_trs[0])
         for ep in range(1, MAX_EP + 1):
             perm = rng_ad.permutation(len(X_tr))
@@ -547,14 +633,18 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
             ad_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
             ad_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
             if ep == 1 or ep % 50 == 0:
-                print(f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
-                      f"  Test={ad_te_hist[-1]:.4f}")
+                print(
+                    f"    ep {ep:>3d}/{MAX_EP}  |  Train={ad_tr_hist[-1]:.4f}"
+                    f"  Test={ad_te_hist[-1]:.4f}"
+                )
         print(f"  -> Adam final epoch {MAX_EP}/{MAX_EP}  (Test MSE={ad_te_hist[-1]:.4f})")
         if seed == SEED:
-            perf_ad.finish(ad, inference=probe_ad["infer"],
-                           peak=probe_ad["peak"],
-                           extra={"epochs_run": MAX_EP,
-                                  "n_updates": MAX_EP * len(X_tr), "batch_size": 1})
+            perf_ad.finish(
+                ad,
+                inference=probe_ad["infer"],
+                peak=probe_ad["peak"],
+                extra={"epochs_run": MAX_EP, "n_updates": MAX_EP * len(X_tr), "batch_size": 1},
+            )
 
     # ── Plot (only the trained mode(s)) ───────────────────────────────────
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -576,13 +666,19 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
     ax.set_xlabel("Episode", fontsize=11)
     ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
-    ax.set_title(f"MSE over {MAX_EP} episodes  |  Architecture: {arch}",
-                 fontsize=10)
+    ax.set_title(f"MSE over {MAX_EP} episodes  |  Architecture: {arch}", fontsize=10)
     ax.legend(fontsize=10)
     ax.grid(True, alpha=0.3)
 
-    ax.text(0.02, 0.97, "\n".join(info_lines), transform=ax.transAxes, fontsize=8.5, va="top",
-            bbox=dict(boxstyle="round,pad=0.4", fc="white", ec="gray", alpha=0.9))
+    ax.text(
+        0.02,
+        0.97,
+        "\n".join(info_lines),
+        transform=ax.transAxes,
+        fontsize=8.5,
+        va="top",
+        bbox={"boxstyle": "round,pad=0.4", "fc": "white", "ec": "gray", "alpha": 0.9},
+    )
 
     plt.tight_layout()
     safe_oname = oname.replace(" ", "_")
@@ -594,7 +690,9 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
     # ── Save the final-epoch checkpoints for the trained mode(s) ──
     os.makedirs(MODELS_DIR, exist_ok=True)
     if "forward_once" in modes:
-        fo_path = os.path.join(MODELS_DIR, f"{dname}_{safe_oname}_forward_once{seed_suffix(seed)}.pkl")
+        fo_path = os.path.join(
+            MODELS_DIR, f"{dname}_{safe_oname}_forward_once{seed_suffix(seed)}.pkl"
+        )
         with open(fo_path, "wb") as f:
             pickle.dump(fo, f)
         print(f"  -> Forward-Once model saved: {fo_path}")
@@ -608,6 +706,7 @@ def run_experiment(X: np.ndarray, y: np.ndarray,
 
 # ─── Main program ───────────────────────────────────────────────────────────
 
+
 def main(args):
     os.makedirs(OUT_DIR, exist_ok=True)
     os.makedirs(MODELS_DIR, exist_ok=True)
@@ -620,14 +719,14 @@ def main(args):
     # (dataset name, loader function, [output labels])
     # For multi-dimensional outputs: one separate experiment per label
     DATASETS = [
-        ("Diabetes",          load_diabetes,          ["Progress"]),
+        ("Diabetes", load_diabetes, ["Progress"]),
         ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
         ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-        ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-        ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-        ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-        ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-        ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+        ("Concrete", load_concrete, ["Compressive_Strength"]),
+        ("Airfoil", load_airfoil, ["Sound_Pressure"]),
+        ("Wine_Quality", load_wine_quality, ["Quality"]),
+        ("Bike_Sharing", load_bike_sharing, ["Count"]),
+        ("Auto_MPG", load_auto_mpg, ["MPG"]),
         ("California_Housing", load_california_housing, ["MedHouseVal"]),
         ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
         ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
@@ -637,7 +736,7 @@ def main(args):
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")
     print(f"  Architecture: input -> {' -> '.join(str(h) for h in HIDDEN)} -> 1")
-    print(f"  Episodes    : {MAX_EP}   |   Test fraction : {SPLIT*100:.0f} %")
+    print(f"  Episodes    : {MAX_EP}   |   Test fraction : {SPLIT * 100:.0f} %")
     print(f"  Modes       : {modes}")
     if "forward_once" in modes:
         print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}")
@@ -647,9 +746,9 @@ def main(args):
     print("=" * 62)
 
     for dname, loader, onames in DATASETS:
-        print(f"\n{'='*62}")
+        print(f"\n{'=' * 62}")
         print(f"  Dataset: {dname}  (outputs: {onames})")
-        print(f"{'='*62}")
+        print(f"{'=' * 62}")
         X, Y = loader()
         # Multi-dimensional output: one network per output
         if isinstance(Y, np.ndarray) and Y.ndim == 2:
@@ -662,7 +761,7 @@ def main(args):
                 print(f"\n  --- seed {seed} ({args.seeds} seed(s) in total) ---")
                 run_experiment(X, Y, dname, onames[0], modes=modes, seed=seed)
 
-    print(f"\n{'='*62}")
+    print(f"\n{'=' * 62}")
     print("  All experiments completed.")
     print(f"  Plots saved in: {OUT_DIR}/")
     print("=" * 62)
@@ -671,13 +770,22 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(
         prog="forward_once_regression_multiple",
-        description="Train Forward-Once and/or Adam regressors per dataset.")
-    ap.add_argument("--seeds", type=int, default=1,
-                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
-                         "its own split (default: 1 = only the base seed)")
-    ap.add_argument("--modes", type=str, default=",".join(MODES),
-                    help=f"comma-separated modes to train: {', '.join(VALID_MODES)} "
-                         f"(default: {','.join(MODES)})")
+        description="Train Forward-Once and/or Adam regressors per dataset.",
+    )
+    ap.add_argument(
+        "--seeds",
+        type=int,
+        default=1,
+        help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+        "its own split (default: 1 = only the base seed)",
+    )
+    ap.add_argument(
+        "--modes",
+        type=str,
+        default=",".join(MODES),
+        help=f"comma-separated modes to train: {', '.join(VALID_MODES)} "
+        f"(default: {','.join(MODES)})",
+    )
     return ap.parse_args()
 
 

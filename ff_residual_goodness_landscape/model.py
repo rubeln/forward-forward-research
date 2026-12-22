@@ -72,7 +72,7 @@ from __future__ import annotations
 import numpy as np
 
 EPS = 1e-8
-RANGE_QUANTILE = 0.001    # candidate range = [q, 1 - q] quantiles of the residual
+RANGE_QUANTILE = 0.001  # candidate range = [q, 1 - q] quantiles of the residual
 
 
 def layer_norm(a: np.ndarray) -> np.ndarray:
@@ -98,14 +98,21 @@ class _Adam:
         self.t += 1
         self.m = self.b1 * self.m + (1.0 - self.b1) * grad
         self.v = self.b2 * self.v + (1.0 - self.b2) * grad * grad
-        m_hat = self.m / (1.0 - self.b1 ** self.t)
-        v_hat = self.v / (1.0 - self.b2 ** self.t)
+        m_hat = self.m / (1.0 - self.b1**self.t)
+        v_hat = self.v / (1.0 - self.b2**self.t)
         return -lr * m_hat / (np.sqrt(v_hat) + EPS)
 
 
 class _FFLayer:
-    def __init__(self, ctx_dim: int, width: int, target: np.ndarray, n_bumps: int,
-                 n_grid: int, rng: np.random.Generator):
+    def __init__(
+        self,
+        ctx_dim: int,
+        width: int,
+        target: np.ndarray,
+        n_bumps: int,
+        n_grid: int,
+        rng: np.random.Generator,
+    ):
         self.n_grid = int(n_grid)
         # code of every grid value on the unit interval: range-invariant, see the module docstring
         unit_grid = np.linspace(0.0, 1.0, self.n_grid)
@@ -122,7 +129,7 @@ class _FFLayer:
     def set_range(self, target: np.ndarray) -> None:
         """(Re-)fit the candidate grid to the [q, 1 - q] quantile range of ``target``."""
         lo, hi = np.quantile(target, [RANGE_QUANTILE, 1.0 - RANGE_QUANTILE])
-        if hi - lo < 1e-9:                       # constant target: keep a non-degenerate grid
+        if hi - lo < 1e-9:  # constant target: keep a non-degenerate grid
             lo, hi = lo - 1e-6, hi + 1e-6
         self.grid = np.linspace(lo, hi, self.n_grid)
 
@@ -134,9 +141,15 @@ class _FFLayer:
 
 
 class ResidualGoodnessFF:
-
-    def __init__(self, in_size: int, hidden=(64, 32, 16), n_bumps: int = 16,
-                 n_grid: int = 41, sharpness: float = 4.0, seed: int = 42):
+    def __init__(
+        self,
+        in_size: int,
+        hidden=(64, 32, 16),
+        n_bumps: int = 16,
+        n_grid: int = 41,
+        sharpness: float = 4.0,
+        seed: int = 42,
+    ):
         self.in_size = int(in_size)
         self.hidden = tuple(hidden)
         self.n_bumps = int(n_bumps)
@@ -154,8 +167,9 @@ class ResidualGoodnessFF:
     def add_layer(self, target: np.ndarray) -> _FFLayer:
         """Append the next cascade layer, its candidate grid fitted to the given residual."""
         level = len(self.layers)
-        layer = _FFLayer(self.ctx_dim(level), self.hidden[level], target,
-                         self.n_bumps, self.n_grid, self.rng)
+        layer = _FFLayer(
+            self.ctx_dim(level), self.hidden[level], target, self.n_bumps, self.n_grid, self.rng
+        )
         self.layers.append(layer)
         self.active_depth = len(self.layers)
         return layer
@@ -193,7 +207,7 @@ class ResidualGoodnessFF:
     @staticmethod
     def _z_ctx(layer: _FFLayer, ctx: np.ndarray) -> np.ndarray:
         """Pre-activation without any candidate value (the candidate slot is zero)."""
-        return ctx @ layer.W[:layer.ctx_dim]
+        return ctx @ layer.W[: layer.ctx_dim]
 
     @staticmethod
     def next_context(z_ctx: np.ndarray, X: np.ndarray) -> np.ndarray:
@@ -208,9 +222,9 @@ class ResidualGoodnessFF:
         m, width = len(ctx_b), layer.W.shape[1]
         beta = self.sharpness
         z_ctx = self._z_ctx(layer, ctx_b)
-        z_lab = layer.grid_phi @ layer.W[layer.ctx_dim:]                  # (K, width)
+        z_lab = layer.grid_phi @ layer.W[layer.ctx_dim :]  # (K, width)
         h = np.maximum(0.0, z_ctx[:, None, :] + z_lab[None, :, :])
-        goodness = (h * h).mean(axis=2)                                   # (m, K)
+        goodness = (h * h).mean(axis=2)  # (m, K)
 
         p = softmax(beta * goodness)
         rows = np.arange(m)
@@ -219,7 +233,7 @@ class ResidualGoodnessFF:
         # dL/dG * dG/dh ; h is already 0 where the unit is off, so no relu mask
         dG = p.copy()
         dG[rows, k_b] -= 1.0
-        g_z = (beta * dG / m)[:, :, None] * (2.0 / width) * h             # (m, K, width)
+        g_z = (beta * dG / m)[:, :, None] * (2.0 / width) * h  # (m, K, width)
         grad_W = np.concatenate((ctx_b.T @ g_z.sum(axis=1), layer.grid_phi.T @ g_z.sum(axis=0)))
         return loss, grad_W, p, z_ctx
 
@@ -247,8 +261,9 @@ class ResidualGoodnessFF:
                 ctx, target = next_ctx, next_target
         return losses
 
-    def train_epoch(self, X: np.ndarray, y: np.ndarray, lr: float, batch: int,
-                    rng: np.random.Generator) -> np.ndarray:
+    def train_epoch(
+        self, X: np.ndarray, y: np.ndarray, lr: float, batch: int, rng: np.random.Generator
+    ) -> np.ndarray:
         """One epoch of simultaneous training: refresh the candidate ranges, then one pass of mini-batches
         over the shuffled data.  Returns the mean loss per sample of every layer."""
         self.refresh_ranges(X, y)
@@ -256,8 +271,8 @@ class ResidualGoodnessFF:
         batch = min(batch, n)
         perm = rng.permutation(n)
         total = np.zeros(len(self.layers))
-        for start in range(0, n - batch + 1, batch):       # an incomplete last batch is dropped
-            idx = perm[start:start + batch]
+        for start in range(0, n - batch + 1, batch):  # an incomplete last batch is dropped
+            idx = perm[start : start + batch]
             total += self.train_batch(X[idx], y[idx], lr)
         return total / (n // batch * batch)
 
@@ -266,7 +281,7 @@ class ResidualGoodnessFF:
     def goodness_grid(self, level: int, z_ctx: np.ndarray) -> np.ndarray:
         """Goodness of every candidate value on the layer's grid, shape (n, n_grid)."""
         layer = self.layers[level]
-        z_lab = layer.grid_phi @ layer.W[layer.ctx_dim:]          # (n_grid, width)
+        z_lab = layer.grid_phi @ layer.W[layer.ctx_dim :]  # (n_grid, width)
         goodness = np.empty((len(z_ctx), len(layer.grid)))
         for k in range(len(layer.grid)):
             h = np.maximum(0.0, z_ctx + z_lab[k])
@@ -303,5 +318,9 @@ class ResidualGoodnessFF:
 
     def depth_profile(self, X: np.ndarray, y: np.ndarray) -> np.ndarray:
         """MSE of the cascade truncated after each layer."""
-        return np.array([float(np.mean((pred - y) ** 2))
-                         for pred in np.cumsum(self._cascade(X, len(self.layers)), axis=0)])
+        return np.array(
+            [
+                float(np.mean((pred - y) ** 2))
+                for pred in np.cumsum(self._cascade(X, len(self.layers)), axis=0)
+            ]
+        )

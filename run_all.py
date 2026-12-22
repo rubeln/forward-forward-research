@@ -29,26 +29,35 @@ ROOT = Path(__file__).resolve().parent
 
 # project -> [(stage, script, extra args)]
 PIPELINES = {
-    "fo_rct": [
-        ("train", "train.py", []),
-        ("predict", "predict.py", [])],
+    "fo_rct": [("train", "train.py", []), ("predict", "predict.py", [])],
     "ff_residual_goodness_landscape": [
         ("generate", "generate_data.py", []),
         ("train", "train.py", []),
-        ("predict", "predict.py", [])],
+        ("predict", "predict.py", []),
+    ],
     "fo_basic": [
         ("train", "forward_once_regression_multiple.py", []),
-        ("predict", "predict.py", [])],
+        ("predict", "predict.py", []),
+    ],
 }
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--projects", help="comma-separated subset of projects (default: all)")
-    ap.add_argument("--seeds", type=int, default=5,
-                    help="number of seeds per method (SEED, SEED+1, ...), passed to every stage (default: 5)")
-    ap.add_argument("--skip-generate", action="store_true",
-                    help="reuse the existing data/ files (they must have been generated with at least --seeds seeds)")
+    ap.add_argument(
+        "--seeds",
+        type=int,
+        default=5,
+        help="number of seeds per method (SEED, SEED+1, ...), passed to every stage (default: 5)",
+    )
+    ap.add_argument(
+        "--skip-generate",
+        action="store_true",
+        help="reuse the existing data/ files (they must have been generated with at least --seeds seeds)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="only print what would run")
     args = ap.parse_args()
 

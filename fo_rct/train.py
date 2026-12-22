@@ -57,23 +57,36 @@ def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
     X_tr, y_tr, X_te, y_te, _, _ = split_and_scale(X, y, seed, test=uji_test(dname, oname))
     n = len(X_tr)
 
-    model = FORCTRegressor(in_size=X_tr.shape[1], hidden=cfg.hidden, seed=seed,
-                           lr_fo=cfg.lr_fo, lr_out=cfg.lr_out, grad_clip=cfg.grad_clip)
-    rng = np.random.default_rng(seed + 1)             # same sample order as fo_basic's forward_once
+    model = FORCTRegressor(
+        in_size=X_tr.shape[1],
+        hidden=cfg.hidden,
+        seed=seed,
+        lr_fo=cfg.lr_fo,
+        lr_out=cfg.lr_out,
+        grad_clip=cfg.grad_clip,
+    )
+    rng = np.random.default_rng(seed + 1)  # same sample order as fo_basic's forward_once
 
-    arch = (f"{X_tr.shape[1]}->" + "->".join(str(h) for h in cfg.hidden)
-            + "  (x skip into layers 2.., residual cascade, one linear head per layer, summed, "
-              "online simultaneous local training)")
+    arch = (
+        f"{X_tr.shape[1]}->"
+        + "->".join(str(h) for h in cfg.hidden)
+        + "  (x skip into layers 2.., residual cascade, one linear head per layer, summed, "
+        "online simultaneous local training)"
+    )
     print(f"\n  [{dname}/{oname}]  {arch}  |  train={n} test={len(X_te)}")
 
     perf = PerfRun(PROJECT, dname, oname, MODE, arch, data=(X_tr, y_tr, X_te, y_te))
     t0 = time.time()
 
     step = lambda mdl, xb, yb: mdl.train_sample(xb, yb)  # noqa: E731
-    perf.add("train", count_flops(step, model, X_tr[0], y_tr[0]), n * cfg.epochs)   # all layers + heads
+    perf.add(
+        "train", count_flops(step, model, X_tr[0], y_tr[0]), n * cfg.epochs
+    )  # all layers + heads
     peak = {"train_step": peak_bytes(step, model, X_tr[0], y_tr[0])}
 
-    hist = model.train(X_tr, y_tr, cfg.epochs, rng, log_every=max(1, cfg.epochs // 4), on_epoch=perf.end_epoch)
+    hist = model.train(
+        X_tr, y_tr, cfg.epochs, rng, log_every=max(1, cfg.epochs // 4), on_epoch=perf.end_epoch
+    )
 
     x1 = X_te[:1]
     infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
@@ -82,18 +95,32 @@ def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
 
     train_mse = float(np.mean((model.predict(X_tr) - y_tr) ** 2))
     test_mse = float(np.mean((model.predict(X_te) - y_te) ** 2))
-    cum = np.cumsum(model.layer_predictions(X_te), axis=0)       # the network truncated after each layer
+    cum = np.cumsum(model.layer_predictions(X_te), axis=0)  # the network truncated after each layer
     est = [float(np.mean((c - y_te) ** 2)) for c in cum]
-    print(f"  -> sum of heads  train MSE={train_mse:.4f}  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)")
-    print("     test MSE of the cascade truncated after layer l: " +
-          "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(est)))
+    print(
+        f"  -> sum of heads  train MSE={train_mse:.4f}  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)"
+    )
+    print(
+        "     test MSE of the cascade truncated after layer l: "
+        + "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(est))
+    )
 
     if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
-        perf.finish(model, inference=infer, peak=peak,
-                    extra={"epochs_run": cfg.epochs, "n_updates": cfg.epochs * n, "batch_size": 1})
+        perf.finish(
+            model,
+            inference=infer,
+            peak=peak,
+            extra={"epochs_run": cfg.epochs, "n_updates": cfg.epochs * n, "batch_size": 1},
+        )
 
-    return {"model": model, "arch": arch, "history": hist, "train_mse": train_mse, "test_mse": test_mse,
-            "layer_test_mse": est}
+    return {
+        "model": model,
+        "arch": arch,
+        "history": hist,
+        "train_mse": train_mse,
+        "test_mse": test_mse,
+        "layer_test_mse": est,
+    }
 
 
 def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
@@ -106,8 +133,11 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
         pickle.dump({"model": model, "arch": res["arch"]}, f)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
-    fig.suptitle(f"FO-RCT (forward-once + skip connections + residual cascade) - {tag}",
-                 fontsize=13, fontweight="bold")
+    fig.suptitle(
+        f"FO-RCT (forward-once + skip connections + residual cascade) - {tag}",
+        fontsize=13,
+        fontweight="bold",
+    )
     for level, hist in enumerate(res["history"]["layers"]):
         ax1.plot(range(1, len(hist) + 1), hist, lw=1.6, label=f"layer {level + 1}")
     ax1.set_yscale("log")
@@ -120,9 +150,11 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     levels = np.arange(1, len(res["layer_test_mse"]) + 1)
     ax2.bar(levels, res["layer_test_mse"], color="#3a86ff")
     ax2.set_xticks(levels)
-    ax2.set_xticklabels([f"L1..{l}" if l > 1 else "L1" for l in levels])
+    ax2.set_xticklabels([f"L1..{layer}" if layer > 1 else "L1" for layer in levels])
     ax2.set_ylabel("Test MSE (standardised target)")
-    ax2.set_title(f"Cascade truncated after layer l   (final test MSE {res['test_mse']:.4f})", fontsize=10)
+    ax2.set_title(
+        f"Cascade truncated after layer l   (final test MSE {res['test_mse']:.4f})", fontsize=10
+    )
     ax2.grid(True, alpha=0.3, axis="y")
 
     plt.tight_layout()
@@ -159,19 +191,42 @@ def main(cfg) -> None:
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(prog="train",
-                                 description="Online training of FO-RCT (Forward-Once + input skip "
-                                             "connections + residual cascade targets).")
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated subset of dataset names (default: all)")
-    ap.add_argument("--targets", type=str, default=None,
-                    help="comma-separated subset of output names, e.g. Longitude (default: all)")
-    ap.add_argument("--epochs", type=int, default=EPOCHS, help="epochs of the simultaneous training of all layers and heads")
-    ap.add_argument("--seeds", type=int, default=1,
-                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
-                         "its own split (default: 1 = only the base seed)")
-    ap.add_argument("--lr-fo", dest="lr_fo", type=float, default=LR_FO, help="learning rate of the layers")
-    ap.add_argument("--lr-out", dest="lr_out", type=float, default=LR_OUT, help="learning rate of the heads")
+    ap = argparse.ArgumentParser(
+        prog="train",
+        description="Online training of FO-RCT (Forward-Once + input skip "
+        "connections + residual cascade targets).",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset names (default: all)",
+    )
+    ap.add_argument(
+        "--targets",
+        type=str,
+        default=None,
+        help="comma-separated subset of output names, e.g. Longitude (default: all)",
+    )
+    ap.add_argument(
+        "--epochs",
+        type=int,
+        default=EPOCHS,
+        help="epochs of the simultaneous training of all layers and heads",
+    )
+    ap.add_argument(
+        "--seeds",
+        type=int,
+        default=1,
+        help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+        "its own split (default: 1 = only the base seed)",
+    )
+    ap.add_argument(
+        "--lr-fo", dest="lr_fo", type=float, default=LR_FO, help="learning rate of the layers"
+    )
+    ap.add_argument(
+        "--lr-out", dest="lr_out", type=float, default=LR_OUT, help="learning rate of the heads"
+    )
     ap.add_argument("--grad-clip", dest="grad_clip", type=float, default=GRAD_CLIP)
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN))
     cfg = ap.parse_args()

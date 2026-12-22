@@ -43,12 +43,12 @@ from model import ResidualGoodnessFF
 from perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
-EPOCHS = 200             # every layer is trained in each of these epochs (simultaneously)
+EPOCHS = 200  # every layer is trained in each of these epochs (simultaneously)
 BATCH = 32
 LR = 3e-3
 N_BUMPS = 16
 N_GRID = 41
-SHARPNESS = 4.0          # inverse temperature of the softmax over candidate goodness
+SHARPNESS = 4.0  # inverse temperature of the softmax over candidate goodness
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
@@ -72,33 +72,47 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
     X_te, y_te = data["X_test"], data["y_test"]
 
     model = ResidualGoodnessFF(
-        in_size=X_fit.shape[1], hidden=cfg.hidden, n_bumps=cfg.n_bumps,
-        n_grid=cfg.n_grid, sharpness=cfg.sharpness, seed=seed)
+        in_size=X_fit.shape[1],
+        hidden=cfg.hidden,
+        n_bumps=cfg.n_bumps,
+        n_grid=cfg.n_grid,
+        sharpness=cfg.sharpness,
+        seed=seed,
+    )
     rng = np.random.default_rng(seed + 2)
 
     arch = f"{X_fit.shape[1]}(+{cfg.n_bumps} bumps)->" + "->".join(str(h) for h in cfg.hidden)
     print(f"\n  [{tag}]  {arch}  |  fit={len(X_fit)} val={len(X_val)} test={len(X_te)}")
 
-    model.init_layers(X_fit, y_fit)              # all layers exist from the start; none is ever frozen
+    model.init_layers(X_fit, y_fit)  # all layers exist from the start; none is ever frozen
     n_layers = len(model.layers)
     t0 = time.time()
 
     # FLOPs are measured on one representative unit and multiplied by how often it ran
     dname, oname = split_tag(tag)
-    perf = PerfRun(PROJECT, dname, oname, MODE, arch, progress_unit="epoch",
-                   data=(X_fit, y_fit, X_val, y_val, X_te, y_te))
+    perf = PerfRun(
+        PROJECT,
+        dname,
+        oname,
+        MODE,
+        arch,
+        progress_unit="epoch",
+        data=(X_fit, y_fit, X_val, y_val, X_te, y_te),
+    )
     n, b = len(X_fit), min(cfg.batch, len(X_fit))
     k = min(32, n)
     k_val = min(32, len(X_val))
-    steps_per_epoch = n // b                     # incomplete last batch of an epoch is dropped
+    steps_per_epoch = n // b  # incomplete last batch of an epoch is dropped
     steps = steps_per_epoch * cfg.epochs
 
     step = lambda mdl, xb, yb: mdl.train_batch(xb, yb, cfg.lr)  # noqa: E731  (all layers, one mini-batch)
     step_flops = count_flops(step, model, X_fit[:b], y_fit[:b])
     # per epoch the candidate ranges are re-fitted: one forward pass of the fit set through the cascade
     # (the quantile fit itself is not counted, like sorting elsewhere)
-    refresh_flops = count_flops(lambda mdl, xb, yb: mdl.cascade_targets(xb, yb),
-                                model, X_fit[:k], y_fit[:k]) / k
+    refresh_flops = (
+        count_flops(lambda mdl, xb, yb: mdl.cascade_targets(xb, yb), model, X_fit[:k], y_fit[:k])
+        / k
+    )
     peak = {"train_step": peak_bytes(step, model, X_fit[:b], y_fit[:b])}
 
     log_every = max(1, cfg.epochs // 4)
@@ -108,35 +122,61 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
         perf.add("refresh", refresh_flops, n)
         perf.end_epoch(ep)
         if ep == 1 or ep % log_every == 0 or ep == cfg.epochs:
-            print(f"    epoch {ep:>3d}/{cfg.epochs}  loss per layer: " +
-                  "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(loss)))
-    print("  -> all layers trained simultaneously, none frozen.  train MSE of the cascade after layer: " +
-          "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(model.depth_profile(X_fit, y_fit))))
+            print(
+                f"    epoch {ep:>3d}/{cfg.epochs}  loss per layer: "
+                + "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(loss))
+            )
+    print(
+        "  -> all layers trained simultaneously, none frozen.  train MSE of the cascade after layer: "
+        + "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(model.depth_profile(X_fit, y_fit)))
+    )
 
     depth = model.active_depth
     profile = model.depth_profile(X_te, y_te)
-    depth_row = count_flops(lambda mdl, xb, yb: mdl.depth_profile(xb, yb),
-                            model, X_val[:k_val], y_val[:k_val]) / k_val
+    depth_row = (
+        count_flops(
+            lambda mdl, xb, yb: mdl.depth_profile(xb, yb), model, X_val[:k_val], y_val[:k_val]
+        )
+        / k_val
+    )
     x1 = X_te[:1]
     infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
     # test profile + val profile (printed below) + test prediction
     perf.add("eval", depth_row, len(X_val) + len(X_te))
     perf.add("eval", infer, len(X_te))
     test_mse = float(np.mean((model.predict(X_te) - y_te) ** 2))
-    print(f"  -> active depth {depth}/{len(cfg.hidden)}  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}"
-          f"  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)")
-    print("     cumulative test MSE after layer: " +
-          "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(profile)))
+    print(
+        f"  -> active depth {depth}/{len(cfg.hidden)}  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}"
+        f"  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)"
+    )
+    print(
+        "     cumulative test MSE after layer: "
+        + "  ".join(f"L{i + 1}={v:.4f}" for i, v in enumerate(profile))
+    )
 
     peak["inference"] = peak_bytes(lambda mdl, xb: mdl.predict(xb), model, x1)
     if seed == SEED:  # FLOPs / memory are seed-independent: record them once (base seed)
-        perf.finish(model, inference=infer, peak=peak,
-                    extra={"active_depth": depth, "epochs": cfg.epochs,
-                           "n_updates": steps * n_layers, "batch_size": cfg.batch})
+        perf.finish(
+            model,
+            inference=infer,
+            peak=peak,
+            extra={
+                "active_depth": depth,
+                "epochs": cfg.epochs,
+                "n_updates": steps * n_layers,
+                "batch_size": cfg.batch,
+            },
+        )
 
-    return {"model": model, "profile": profile, "arch": arch,
-            "active_depth": depth, "test_mse": test_mse,
-            "X_val": X_val, "y_val": y_val}
+    return {
+        "model": model,
+        "profile": profile,
+        "arch": arch,
+        "active_depth": depth,
+        "test_mse": test_mse,
+        "X_val": X_val,
+        "y_val": y_val,
+    }
 
 
 def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
@@ -146,8 +186,7 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     model = res["model"]
 
     with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}{sfx}.pkl"), "wb") as f:
-        pickle.dump({"model": model, "arch": res["arch"],
-                     "active_depth": res["active_depth"]}, f)
+        pickle.dump({"model": model, "arch": res["arch"], "active_depth": res["active_depth"]}, f)
 
     X_val, y_val = res["X_val"], res["y_val"]
     show = min(5, len(X_val))
@@ -159,13 +198,14 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
     fig.suptitle(f"Residual Goodness Landscape - {tag}", fontsize=13, fontweight="bold")
     for i in range(show):
-        line, = ax1.plot(layer.grid, goodness[i], lw=1.5, alpha=0.9)
+        (line,) = ax1.plot(layer.grid, goodness[i], lw=1.5, alpha=0.9)
         ax1.axvline(y_val[i], color=line.get_color(), ls=":", lw=1.2)
         ax1.plot(pred[i], 0.0, marker="^", ms=9, color=line.get_color(), clip_on=False)
     ax1.set_xlabel("Candidate value (standardized)")
     ax1.set_ylabel("Goodness  mean(h^2)")
-    ax1.set_title("Layer 1: goodness over candidates\n(dotted: true value, triangle: prediction)",
-                  fontsize=10)
+    ax1.set_title(
+        "Layer 1: goodness over candidates\n(dotted: true value, triangle: prediction)", fontsize=10
+    )
     ax1.grid(True, alpha=0.3)
 
     depth = np.arange(1, len(res["profile"]) + 1)
@@ -192,8 +232,10 @@ def main(cfg) -> None:
     print("=" * 66)
     print("  Forward-Forward regression - residual goodness landscape")
     print(f"  hidden={cfg.hidden}  bumps={cfg.n_bumps}  grid={cfg.n_grid}")
-    print(f"  epochs={cfg.epochs} (all layers simultaneously)  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)  "
-          f"sharpness={cfg.sharpness}")
+    print(
+        f"  epochs={cfg.epochs} (all layers simultaneously)  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)  "
+        f"sharpness={cfg.sharpness}"
+    )
     print("=" * 66)
 
     for path in paths:
@@ -215,24 +257,46 @@ def main(cfg) -> None:
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(prog="train",
-                                 description="Simultaneous local FF training of the residual cascade "
-                                             "(no layer is frozen).")
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated subset of dataset/output tags (default: all)")
-    ap.add_argument("--epochs", type=int, default=EPOCHS,
-                    help="epochs; every layer is updated in every epoch")
-    ap.add_argument("--seeds", type=int, default=1,
-                    help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
-                         "its own split; needs generate_data.py --seeds N (default: 1)")
+    ap = argparse.ArgumentParser(
+        prog="train",
+        description="Simultaneous local FF training of the residual cascade (no layer is frozen).",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset/output tags (default: all)",
+    )
+    ap.add_argument(
+        "--epochs", type=int, default=EPOCHS, help="epochs; every layer is updated in every epoch"
+    )
+    ap.add_argument(
+        "--seeds",
+        type=int,
+        default=1,
+        help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
+        "its own split; needs generate_data.py --seeds N (default: 1)",
+    )
     ap.add_argument("--batch", type=int, default=BATCH)
     ap.add_argument("--lr", type=float, default=LR)
-    ap.add_argument("--n-bumps", type=int, default=N_BUMPS,
-                    help="width of the Gaussian population code of the candidate value")
-    ap.add_argument("--n-grid", type=int, default=N_GRID,
-                    help="number of candidate values contrasted in training and scored at inference")
-    ap.add_argument("--sharpness", type=float, default=SHARPNESS,
-                    help="inverse temperature of the softmax over candidate goodness")
+    ap.add_argument(
+        "--n-bumps",
+        type=int,
+        default=N_BUMPS,
+        help="width of the Gaussian population code of the candidate value",
+    )
+    ap.add_argument(
+        "--n-grid",
+        type=int,
+        default=N_GRID,
+        help="number of candidate values contrasted in training and scored at inference",
+    )
+    ap.add_argument(
+        "--sharpness",
+        type=float,
+        default=SHARPNESS,
+        help="inverse temperature of the softmax over candidate goodness",
+    )
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN))
     cfg = ap.parse_args()
     cfg.hidden = tuple(int(h) for h in cfg.hidden.split(","))

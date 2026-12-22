@@ -18,7 +18,7 @@ Output: ``fig_rgl_spectrum_<tag>.pdf`` per dataset and ``fig_rgl_spectrum_summar
 dataset and layer) in ../../plots/ff_residual_goodness_landscape/.
 Datasets without a checkpoint in trained_models/ or without a data file are skipped.
 
-Usage (from this folder):  ../../.venv/bin/python fig_rgl_spectrum.py [--datasets Diabetes_Progress,Airfoil_Sound_Pressure]
+Usage (from this folder):  ../../.venv/bin/python fig_spectrum.py [--datasets Diabetes_Progress,Airfoil_Sound_Pressure]
 Without --datasets every checkpoint in trained_models/ is processed.
 """
 
@@ -29,15 +29,17 @@ import os
 import pickle
 
 import matplotlib.pyplot as plt
-import model as _model  # noqa: F401  - required so pickle can resolve the model class
 import numpy as np
-from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, load_data, save, setup_style
 from matplotlib.ticker import MaxNLocator
-from model import layer_norm
+
+# common.py puts the project directory on sys.path, so it must be imported before model
+from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, load_data, save, setup_style  # isort: skip
+import model as _model  # noqa: E402, F401  - required so pickle can resolve the model class
+from model import layer_norm  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_forward"
-EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros
+EIG_FLOOR = 1e-10  # normalised eigenvalues below this are numerical zeros
 COLORS = [BLUE, ORANGE, GREEN]
 
 
@@ -52,7 +54,8 @@ def representations(net, X):
     for level, layer in enumerate(net.layers):
         assert ctx.shape[1] == layer.ctx_dim, (
             f"layer {level + 1}: context has {ctx.shape[1]} features, checkpoint expects {layer.ctx_dim} "
-            "(stale checkpoint or wrong data split: retrain with train.py)")
+            "(stale checkpoint or wrong data split: retrain with train.py)"
+        )
         z_ctx = net._z_ctx(layer, ctx)
         reps.append(layer_norm(np.maximum(0.0, z_ctx)))
         ctx = net.next_context(z_ctx, X)
@@ -73,19 +76,33 @@ def run(tag: str) -> list:
     spectra = [spectrum(R) for R in representations(net, X)]
 
     rows = []
-    print(f"\ndataset={tag}  n_fit={len(X)}  in_size={X.shape[1]}  hidden={list(net.hidden)}  "
-          f"layers={len(net.layers)}  selected depth k*={active}")
+    print(
+        f"\ndataset={tag}  n_fit={len(X)}  in_size={X.shape[1]}  hidden={list(net.hidden)}  "
+        f"layers={len(net.layers)}  selected depth k*={active}"
+    )
     for level, lam in enumerate(spectra):
         live = lam[lam > EIG_FLOOR]
         erank = float(np.exp(-(live * np.log(live)).sum()))
         k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
         null = len(lam) - len(live)
-        rows.append(dict(dataset=tag, layer=level + 1, units=len(lam), active_depth=active,
-                         effective_rank=round(erank, 3), dims_90=k90, dims_99=k99,
-                         top1_share=round(float(lam[0]), 4), null_directions=null))
-        print(f"[spectrum] layer {level + 1} ({len(lam)} units): effective rank={erank:.2f}  "
-              f"dims for 90%={k90}  99%={k99}  largest eigenvalue share={lam[0]:.3f}  "
-              f"null directions={null}")
+        rows.append(
+            {
+                "dataset": tag,
+                "layer": level + 1,
+                "units": len(lam),
+                "active_depth": active,
+                "effective_rank": round(erank, 3),
+                "dims_90": k90,
+                "dims_99": k99,
+                "top1_share": round(float(lam[0]), 4),
+                "null_directions": null,
+            }
+        )
+        print(
+            f"[spectrum] layer {level + 1} ({len(lam)} units): effective rank={erank:.2f}  "
+            f"dims for 90%={k90}  99%={k99}  largest eigenvalue share={lam[0]:.3f}  "
+            f"null directions={null}"
+        )
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 2.8))
     for level, lam in enumerate(spectra):
@@ -112,8 +129,10 @@ def run(tag: str) -> list:
 
 def main(wanted) -> None:
     setup_style()
-    tags = [os.path.basename(p)[: -len(f"_{MODE}.pkl")]
-            for p in sorted(glob.glob(os.path.join(MODELS_DIR, f"*_{MODE}.pkl")))]
+    tags = [
+        os.path.basename(p)[: -len(f"_{MODE}.pkl")]
+        for p in sorted(glob.glob(os.path.join(MODELS_DIR, f"*_{MODE}.pkl")))
+    ]
     if wanted:
         tags = [t for t in tags if t in wanted]
     rows = []
@@ -123,7 +142,9 @@ def main(wanted) -> None:
             continue
         rows += run(tag)
     if not rows:
-        raise SystemExit("nothing plotted: no matching checkpoint in trained_models/ with a data file")
+        raise SystemExit(
+            "nothing plotted: no matching checkpoint in trained_models/ with a data file"
+        )
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, "fig_rgl_spectrum_summary.csv")
     with open(path, "w", newline="") as f:
@@ -135,7 +156,11 @@ def main(wanted) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated dataset/output tags, e.g. Diabetes_Progress (default: all checkpoints)")
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated dataset/output tags, e.g. Diabetes_Progress (default: all checkpoints)",
+    )
     args = ap.parse_args()
     main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

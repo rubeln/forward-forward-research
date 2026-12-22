@@ -42,8 +42,10 @@ from predict import (  # DATASETS: (dataset name, loader, output labels), all of
 )
 
 MODELS_DIR = "trained_models"
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "spectrum_fo_basic")
-EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros (dead units)
+OUT_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "plots", "spectrum_fo_basic"
+)
+EIG_FLOOR = 1e-10  # normalised eigenvalues below this are numerical zeros (dead units)
 YLABEL_A = "Variance share per direction\n$\\lambda_i / \\sum_j \\lambda_j$ (unitless)"
 YLABEL_B = "Cumulative variance share (unitless)"
 
@@ -53,14 +55,25 @@ FIG_W = 6.3
 
 
 def setup_style() -> None:
-    plt.rcParams.update({
-        "font.family": "serif", "mathtext.fontset": "cm",
-        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
-        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
-        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "serif",
+            "mathtext.fontset": "cm",
+            "font.serif": ["cmr10", "DejaVu Serif"],
+            "axes.formatter.use_mathtext": True,
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "legend.fontsize": 8,
+            "xtick.labelsize": 8,
+            "ytick.labelsize": 8,
+            "axes.grid": True,
+            "grid.alpha": 0.25,
+            "grid.linewidth": 0.5,
+            "axes.axisbelow": True,
+            "lines.linewidth": 1.2,
+            "pdf.fonttype": 42,
+        }
+    )
 
 
 def spectrum(R):
@@ -86,7 +99,7 @@ def representations_adam(model, X):
     layer receives: raw and handed-over representations coincide.
     """
     H, raw = X, []
-    for W, b in zip(model.W[:-1], model.b[:-1]):     # last layer is the linear output
+    for W, b in zip(model.W[:-1], model.b[:-1], strict=False):  # last layer is the linear output
         H = relu(H @ W + b)
         raw.append(H)
     return raw, raw
@@ -94,7 +107,7 @@ def representations_adam(model, X):
 
 def check_representations_adam(model, X, raw) -> None:
     for i in range(5):
-        acts = model._forward(X[i])[1]               # acts[0] is the input
+        acts = model._forward(X[i])[1]  # acts[0] is the input
         for layer, H in enumerate(raw):
             assert np.allclose(acts[layer + 1], H[i]), (layer, i)
 
@@ -110,8 +123,8 @@ def representations_forward_once(model, X):
     (the bias-normalised activation, one dimension more than the layer's units)."""
     raw, handed = [], []
     A = bias_norm_rows(X)
-    for l in range(model.nh):
-        H = relu(A @ model.W[l])
+    for layer in range(model.nh):
+        H = relu(A @ model.W[layer])
         raw.append(H)
         handed.append(bias_norm_rows(H))
         A = handed[-1]
@@ -120,7 +133,7 @@ def representations_forward_once(model, X):
 
 def check_representations_forward_once(model, X, raw) -> None:
     for i in range(5):
-        acts = model._forward(X[i])[1]               # acts[l] is the post-ReLU activation of layer l
+        acts = model._forward(X[i])[1]  # acts[l] is the post-ReLU activation of layer l
         for layer, H in enumerate(raw):
             assert np.allclose(acts[layer], H[i]), (layer, i)
 
@@ -128,8 +141,13 @@ def check_representations_forward_once(model, X, raw) -> None:
 # method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
 METHODS = {
     "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam", "_adam"),
-    "forward_once": (ForwardOnceRegressor, representations_forward_once, check_representations_forward_once,
-                     "Forward-Once", "_forward_once"),
+    "forward_once": (
+        ForwardOnceRegressor,
+        representations_forward_once,
+        check_representations_forward_once,
+        "Forward-Once",
+        "_forward_once",
+    ),
 }
 
 
@@ -156,25 +174,41 @@ def run_method(method, dname, oname, X_tr) -> list:
         spectra[name] = [spectrum(R) for R in handed]
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
-    print(f"\nmethod={method}  dataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
-          f"hidden={[len(lam) for lam in spectra['trained']]}")
+    print(
+        f"\nmethod={method}  dataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
+        f"hidden={[len(lam) for lam in spectra['trained']]}"
+    )
     rows = []
     for name in ("trained", "init"):
         for level, lam in enumerate(spectra[name]):
             k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
-            rows.append(dict(method=method, dataset=tag, state=name, layer=level + 1, units=len(lam),
-                             effective_rank=round(effective_rank(lam), 3), dims_90=k90, dims_99=k99,
-                             top1_share=round(float(lam[0]), 4),
-                             null_directions=int(np.sum(lam <= EIG_FLOOR))))
-            print(f"[{name:>7}] layer {level + 1} ({len(lam)} units): "
-                  f"effective rank={effective_rank(lam):.2f}  dims for 90%={k90}  99%={k99}  "
-                  f"largest eigenvalue share={lam[0]:.3f}  null directions={rows[-1]['null_directions']}  "
-                  f"[raw activations: effective rank={raw_ranks[name][level]:.2f}]")
+            rows.append(
+                {
+                    "method": method,
+                    "dataset": tag,
+                    "state": name,
+                    "layer": level + 1,
+                    "units": len(lam),
+                    "effective_rank": round(effective_rank(lam), 3),
+                    "dims_90": k90,
+                    "dims_99": k99,
+                    "top1_share": round(float(lam[0]), 4),
+                    "null_directions": int(np.sum(lam <= EIG_FLOOR)),
+                }
+            )
+            print(
+                f"[{name:>7}] layer {level + 1} ({len(lam)} units): "
+                f"effective rank={effective_rank(lam):.2f}  dims for 90%={k90}  99%={k99}  "
+                f"largest eigenvalue share={lam[0]:.3f}  null directions={rows[-1]['null_directions']}  "
+                f"[raw activations: effective rank={raw_ranks[name][level]:.2f}]"
+            )
 
     colors = [BLUE, ORANGE, GREEN]
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 2.8))
-    for name, style in (("init", dict(ls=":", lw=1.0, alpha=0.8)),
-                        ("trained", dict(ls="-", marker="o", ms=3))):
+    for name, style in (
+        ("init", {"ls": ":", "lw": 1.0, "alpha": 0.8}),
+        ("trained", {"ls": "-", "marker": "o", "ms": 3}),
+    ):
         for level, lam in enumerate(spectra[name]):
             lam = lam[lam > EIG_FLOOR]
             i = np.arange(1, len(lam) + 1)
@@ -190,8 +224,10 @@ def run_method(method, dname, oname, X_tr) -> list:
     ax2.set_title(f"(b) {label}: cumulative explained variance", loc="left", fontsize=9, pad=2)
     for ax in (ax1, ax2):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    handles = [Line2D([], [], color=c, marker="o", ms=3, label=f"layer {l + 1} ({len(lam)} units)")
-               for l, (c, lam) in enumerate(zip(colors, spectra["trained"]))]
+    handles = [
+        Line2D([], [], color=c, marker="o", ms=3, label=f"layer {layer + 1} ({len(lam)} units)")
+        for layer, (c, lam) in enumerate(zip(colors, spectra["trained"], strict=False))
+    ]
     handles.append(Line2D([], [], color="0.4", ls=":", lw=1.0, label="untrained (same init)"))
     ax1.legend(handles=handles, loc="upper right", frameon=False)
     fig.tight_layout()
@@ -224,7 +260,8 @@ def main(wanted) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated dataset names (default: all)")
+    ap.add_argument(
+        "--datasets", type=str, default=None, help="comma-separated dataset names (default: all)"
+    )
     args = ap.parse_args()
     main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

@@ -31,7 +31,9 @@ from data import DATASETS, iter_outputs, seed_list, seed_suffix, split_and_scale
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
-MODE = "forward_once"  # model / metrics file-name suffix (matches train.py and compare_algorithms.py)
+MODE = (
+    "forward_once"  # model / metrics file-name suffix (matches train.py and compare_algorithms.py)
+)
 N_SEEDS = 5
 
 
@@ -55,7 +57,7 @@ def evaluate(net, X, y, seed: int, test=None):
     err = pred - true
     if test is not None:
         err = err / ys
-    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
+    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err**2)))
 
 
 def main(args) -> None:
@@ -88,19 +90,32 @@ def main(args) -> None:
             df.loc["std"] = df.iloc[: len(rows)].std(ddof=1) if len(rows) > 1 else np.nan
             path = os.path.join(OUT_DIR, f"{tag}_metrics_{MODE}.csv")
             df.to_csv(path, index=True, index_label="index")
-            print(f"  [{MODE}] Metrics saved to {path} "
-                  f"(n={len(rows)}, mean MAE={df.loc['mean', 'MAE']:.4f}, "
-                  f"mean RMSE={df.loc['mean', 'RMSE']:.4f})")
+            print(
+                f"  [{MODE}] Metrics saved to {path} "
+                f"(n={len(rows)}, mean MAE={df.loc['mean', 'MAE']:.4f}, "
+                f"mean RMSE={df.loc['mean', 'RMSE']:.4f})"
+            )
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(prog="predict",
-                                 description="Evaluate the trained FO-RCT (MAE/RMSE).")
-    ap.add_argument("--seeds", "--runs", dest="seeds", type=int, default=N_SEEDS,
-                    help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
-                         "model is evaluated on the test split of its own seed")
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated subset of dataset names (default: all)")
+    ap = argparse.ArgumentParser(
+        prog="predict", description="Evaluate the trained FO-RCT (MAE/RMSE)."
+    )
+    ap.add_argument(
+        "--seeds",
+        "--runs",
+        dest="seeds",
+        type=int,
+        default=N_SEEDS,
+        help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
+        "model is evaluated on the test split of its own seed",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset names (default: all)",
+    )
     return ap.parse_args()
 
 

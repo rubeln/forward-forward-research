@@ -37,14 +37,14 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator
 
 PROJECT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, PROJECT)              # data.py and model.py (needed for unpickling)
+sys.path.insert(0, PROJECT)  # data.py and model.py (needed for unpickling)
 from data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa: E402
 from model import FORCTRegressor  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_once"
-METHOD = "fo_rct"         # method key of the summary.csv files read by fig_depth_collapse.py
-EIG_FLOOR = 1e-10        # normalised eigenvalues below this are numerical zeros (dead units)
+METHOD = "fo_rct"  # method key of the summary.csv files read by fig_depth_collapse.py
+EIG_FLOOR = 1e-10  # normalised eigenvalues below this are numerical zeros (dead units)
 OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", "spectrum_fo_rct")
 YLABEL_A = "Variance share per direction\n$\\lambda_i / \\sum_j \\lambda_j$ (unitless)"
 YLABEL_B = "Cumulative variance share (unitless)"
@@ -56,14 +56,25 @@ FIG_W = 6.3
 
 
 def setup_style() -> None:
-    plt.rcParams.update({
-        "font.family": "serif", "mathtext.fontset": "cm",
-        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
-        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
-        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "serif",
+            "mathtext.fontset": "cm",
+            "font.serif": ["cmr10", "DejaVu Serif"],
+            "axes.formatter.use_mathtext": True,
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "legend.fontsize": 8,
+            "xtick.labelsize": 8,
+            "ytick.labelsize": 8,
+            "axes.grid": True,
+            "grid.alpha": 0.25,
+            "grid.linewidth": 0.5,
+            "axes.axisbelow": True,
+            "lines.linewidth": 1.2,
+            "pdf.fonttype": 42,
+        }
+    )
 
 
 def load_trained(tag: str):
@@ -105,7 +116,9 @@ def run(dname, oname, X_all, y_all) -> list:
         print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
         return []
     X_tr = split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
-    init = FORCTRegressor(X_tr.shape[1], hidden=trained.hidden, seed=SEED)   # untrained reference, same init
+    init = FORCTRegressor(
+        X_tr.shape[1], hidden=trained.hidden, seed=SEED
+    )  # untrained reference, same init
 
     spectra, raw_ranks = {}, {}
     for name, net in (("trained", trained), ("init", init)):
@@ -113,24 +126,40 @@ def run(dname, oname, X_all, y_all) -> list:
         spectra[name] = [spectrum(l2_rows(H)) for H in raw]
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
-    print(f"\ndataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  hidden={trained.hidden}  "
-          f"(input skip connections, residual cascade)")
+    print(
+        f"\ndataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  hidden={trained.hidden}  "
+        f"(input skip connections, residual cascade)"
+    )
     rows = []
     for name in ("trained", "init"):
         for level, lam in enumerate(spectra[name]):
             k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
-            rows.append(dict(method=METHOD, dataset=tag, state=name, layer=level + 1, units=len(lam),
-                             effective_rank=round(effective_rank(lam), 3), dims_90=k90, dims_99=k99,
-                             top1_share=round(float(lam[0]), 4),
-                             null_directions=int(np.sum(lam <= EIG_FLOOR))))
-            print(f"[{name:>7}] layer {level + 1} ({len(lam)} units): "
-                  f"effective rank={effective_rank(lam):.2f}  dims for 90%={k90}  99%={k99}  "
-                  f"largest eigenvalue share={lam[0]:.3f}  null directions={rows[-1]['null_directions']}  "
-                  f"[raw activations: effective rank={raw_ranks[name][level]:.2f}]")
+            rows.append(
+                {
+                    "method": METHOD,
+                    "dataset": tag,
+                    "state": name,
+                    "layer": level + 1,
+                    "units": len(lam),
+                    "effective_rank": round(effective_rank(lam), 3),
+                    "dims_90": k90,
+                    "dims_99": k99,
+                    "top1_share": round(float(lam[0]), 4),
+                    "null_directions": int(np.sum(lam <= EIG_FLOOR)),
+                }
+            )
+            print(
+                f"[{name:>7}] layer {level + 1} ({len(lam)} units): "
+                f"effective rank={effective_rank(lam):.2f}  dims for 90%={k90}  99%={k99}  "
+                f"largest eigenvalue share={lam[0]:.3f}  null directions={rows[-1]['null_directions']}  "
+                f"[raw activations: effective rank={raw_ranks[name][level]:.2f}]"
+            )
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(FIG_W, 2.8))
-    for name, style in (("init", dict(ls=":", lw=1.0, alpha=0.8)),
-                        ("trained", dict(ls="-", marker="o", ms=3))):
+    for name, style in (
+        ("init", {"ls": ":", "lw": 1.0, "alpha": 0.8}),
+        ("trained", {"ls": "-", "marker": "o", "ms": 3}),
+    ):
         for level, lam in enumerate(spectra[name]):
             lam = lam[lam > EIG_FLOOR]
             i = np.arange(1, len(lam) + 1)
@@ -146,8 +175,10 @@ def run(dname, oname, X_all, y_all) -> list:
     ax2.set_title("(b) cumulative explained variance", loc="left", fontsize=9, pad=2)
     for ax in (ax1, ax2):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    handles = [Line2D([], [], color=c, marker="o", ms=3, label=f"layer {l + 1} ({h} units)")
-               for l, (c, h) in enumerate(zip(COLORS, trained.hidden))]
+    handles = [
+        Line2D([], [], color=c, marker="o", ms=3, label=f"layer {layer + 1} ({h} units)")
+        for layer, (c, h) in enumerate(zip(COLORS, trained.hidden, strict=False))
+    ]
     handles.append(Line2D([], [], color="0.4", ls=":", lw=1.0, label="untrained (same init)"))
     ax1.legend(handles=handles, loc="upper right", frameon=False)
     fig.tight_layout()
@@ -181,7 +212,8 @@ def main(wanted) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated dataset names (default: all)")
+    ap.add_argument(
+        "--datasets", type=str, default=None, help="comma-separated dataset names (default: all)"
+    )
     args = ap.parse_args()
     main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

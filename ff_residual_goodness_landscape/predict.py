@@ -61,7 +61,7 @@ def evaluate(net, X, y, seed: int, test=None):
     err = pred - true
     if test is not None:
         err = err / ys
-    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
+    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err**2)))
 
 
 def main(args) -> None:
@@ -94,18 +94,31 @@ def main(args) -> None:
             df.loc["std"] = df.iloc[: len(rows)].std(ddof=1) if len(rows) > 1 else np.nan
             path = os.path.join(OUT_DIR, f"{tag}_metrics_{SAVE_MODE}.csv")
             df.to_csv(path, index=True, index_label="index")
-            print(f"  [{MODE}] Metrics saved to {path} "
-                  f"(n={len(rows)}, mean MAE={df.loc['mean', 'MAE']:.4f}, "
-                  f"mean RMSE={df.loc['mean', 'RMSE']:.4f})")
+            print(
+                f"  [{MODE}] Metrics saved to {path} "
+                f"(n={len(rows)}, mean MAE={df.loc['mean', 'MAE']:.4f}, "
+                f"mean RMSE={df.loc['mean', 'RMSE']:.4f})"
+            )
 
 
 def parse_args():
-    ap = argparse.ArgumentParser(prog="predict",
-                                 description="Evaluate the trained FF cascade (MAE/RMSE).")
-    ap.add_argument("--seeds", "--runs", dest="seeds", type=int, default=N_SEEDS,
-                    help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS})")
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated subset of dataset names (default: all)")
+    ap = argparse.ArgumentParser(
+        prog="predict", description="Evaluate the trained FF cascade (MAE/RMSE)."
+    )
+    ap.add_argument(
+        "--seeds",
+        "--runs",
+        dest="seeds",
+        type=int,
+        default=N_SEEDS,
+        help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS})",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset names (default: all)",
+    )
     return ap.parse_args()
 
 

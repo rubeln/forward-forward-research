@@ -5,9 +5,8 @@ Prints (not part of the figure):
   * closed-form weight gradient vs. the code's gradient vs. central finite differences,
   * that nothing is propagated into earlier layers (layer 1 is bit-identical with or without layer 2 trained alongside).
 
-Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landscape/plotting/fig_rgl_gradient_signal.py
+Usage (from the repository root):  .venv/bin/python ff_residual_goodness_landscape/plotting/fig_gradient_signal.py
 """
-
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -32,7 +31,9 @@ LEVEL = 0
 def mean_loss(W, ctx, phi, t, chi):
     """Independent re-implementation of the batch-mean cross-entropy (no code from model.py)."""
     m, K = len(ctx), len(phi)
-    u = np.concatenate((np.repeat(ctx[:, None, :], K, axis=1), np.repeat(phi[None], m, axis=0)), axis=2)
+    u = np.concatenate(
+        (np.repeat(ctx[:, None, :], K, axis=1), np.repeat(phi[None], m, axis=0)), axis=2
+    )
     h = np.maximum(0.0, u @ W)
     logits = chi * (h * h).mean(axis=2)
     logits = logits - logits.max(axis=1, keepdims=True)
@@ -43,8 +44,8 @@ def mean_loss(W, ctx, phi, t, chi):
 def closed_form_grad(W, u, h, p, t, chi):
     """dL/dW = 1/m sum_{i,k} chi (p_ik - t_ik) * u_ik (2 h_ik / width)^T  (Eq. rgl-grad-w)."""
     m, width = len(u), W.shape[1]
-    dG = chi * (p - t) / m                                           # dL/dG_ik
-    coef = dG[:, :, None] * (2.0 / width) * h                        # dL/dz_ik
+    dG = chi * (p - t) / m  # dL/dG_ik
+    coef = dG[:, :, None] * (2.0 / width) * h  # dL/dz_ik
     return np.einsum("ikf,ikw->fw", u, coef)
 
 
@@ -68,16 +69,24 @@ def check_detached(data):
     alone, _, _ = train_cascade(data, cfg, n_layers=1, snapshot_epochs=())
     both, _, state = train_cascade(data, cfg, n_layers=2, snapshot_epochs=())
     a, b = alone.layers[0], both.layers[0]
-    same = (np.array_equal(a.W, b.W) and a.opt.t == b.opt.t
-            and np.array_equal(a.opt.m, b.opt.m) and np.array_equal(a.opt.v, b.opt.v))
+    same = (
+        np.array_equal(a.W, b.W)
+        and a.opt.t == b.opt.t
+        and np.array_equal(a.opt.m, b.opt.m)
+        and np.array_equal(a.opt.v, b.opt.v)
+    )
     st, layer2 = state[1], both.layers[1]
     loss, gW = both._local_step(layer2, st["ctx"][:8], layer2.nearest(st["residual"][:8]))
-    print("[detach] _local_step of layer 2 returns gradients only for layer-2 parameters: "
-          f"grad_W{gW.shape} == layer-2 W{layer2.W.shape}: {gW.shape == layer2.W.shape}; "
-          f"layer-1 W is {b.W.shape}")
-    print(f"[detach] layer-1 W and Adam state after simultaneous training with layer 2 are bit-identical to "
-          f"training layer 1 alone: {same}  (max |dW|={np.abs(a.W - b.W).max():.1e}); "
-          "context is a plain ndarray (no graph)")
+    print(
+        "[detach] _local_step of layer 2 returns gradients only for layer-2 parameters: "
+        f"grad_W{gW.shape} == layer-2 W{layer2.W.shape}: {gW.shape == layer2.W.shape}; "
+        f"layer-1 W is {b.W.shape}"
+    )
+    print(
+        f"[detach] layer-1 W and Adam state after simultaneous training with layer 2 are bit-identical to "
+        f"training layer 1 alone: {same}  (max |dW|={np.abs(a.W - b.W).max():.1e}); "
+        "context is a plain ndarray (no graph)"
+    )
 
 
 def main():
@@ -85,10 +94,10 @@ def main():
     data = load_data()
     model, logs, _ = train_cascade(data, CFG, n_layers=1, snapshot_epochs=(1,))
     layer, log = model.layers[LEVEL], logs[0]
-    set_weights(layer, log.snapshots["epoch1"])       # state after epoch 1: p still differs from varpi
+    set_weights(layer, log.snapshots["epoch1"])  # state after epoch 1: p still differs from varpi
 
     X, y = data["X_train"], data["y_train_pos"]
-    idx = np.random.default_rng(0).permutation(len(X))[:CFG["batch"]]
+    idx = np.random.default_rng(0).permutation(len(X))[: CFG["batch"]]
     ctx, tgt, chi = X[idx], y[idx], CFG["sharpness"]
     k = layer.nearest(tgt)
     t = np.zeros((len(tgt), len(layer.grid)))
@@ -98,25 +107,35 @@ def main():
     loss, u, h, p = mean_loss(W, ctx, phi, t, chi)
     dG = chi * (p - t)
 
-    print(f"dataset={TAG} layer={LEVEL + 1}, weights after epoch 1, mini-batch of {len(idx)} training samples")
-    print(f"[sum check] max_i |sum_m dl_i/dG_im| over the batch = {np.abs(dG.sum(axis=1)).max():.3e}")
+    print(
+        f"dataset={TAG} layer={LEVEL + 1}, weights after epoch 1, mini-batch of {len(idx)} training samples"
+    )
+    print(
+        f"[sum check] max_i |sum_m dl_i/dG_im| over the batch = {np.abs(dG.sum(axis=1)).max():.3e}"
+    )
 
     gW_cf = closed_form_grad(W, u, h, p, t, chi)
     _, gW_code = model._local_step(layer, ctx, k)
     gW_fd = finite_diff(W, (ctx, phi, t, chi))
     d = lambda a, b: np.abs(a - b).max()  # noqa: E731
     print(f"[grad check] max |closed form - code|        = {d(gW_cf, gW_code):.3e}")
-    print(f"[grad check] max |code - finite differences|  = {d(gW_code, gW_fd):.3e}  "
-          f"(central, eps=1e-6; max |grad| = {np.abs(gW_code).max():.3e})")
+    print(
+        f"[grad check] max |code - finite differences|  = {d(gW_code, gW_fd):.3e}  "
+        f"(central, eps=1e-6; max |grad| = {np.abs(gW_code).max():.3e})"
+    )
     print(f"[grad check] max |closed form - finite diff.| = {d(gW_cf, gW_fd):.3e}")
     check_detached(data)
 
     g = layer.grid
     frac = ((np.clip(tgt, g[0], g[-1]) - g[0]) / (g[1] - g[0])) % 1.0
     i = int(np.argmin(np.where((tgt > g[0]) & (tgt < g[-1]), np.abs(frac - 0.5), np.inf)))
-    print(f"plotted sample: train index {idx[i]}, residual target t={tgt[i]:+.4f}, sum_m dl_i/dG_im = {dG[i].sum():.2e}")
-    print(f"config: M={CFG['n_grid']} chi={chi} E={CFG['epochs']} (state after epoch 1) lr={CFG['lr']} "
-          f"batch={CFG['batch']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}")
+    print(
+        f"plotted sample: train index {idx[i]}, residual target t={tgt[i]:+.4f}, sum_m dl_i/dG_im = {dG[i].sum():.2e}"
+    )
+    print(
+        f"config: M={CFG['n_grid']} chi={chi} E={CFG['epochs']} (state after epoch 1) lr={CFG['lr']} "
+        f"batch={CFG['batch']} hidden={CFG['hidden']} bumps={CFG['n_bumps']}"
+    )
 
     width = 0.8 * (g[1] - g[0])
     fig, axes = plt.subplots(3, 1, figsize=(FIG_W, 5.4), sharex=True)
@@ -129,12 +148,20 @@ def main():
     axes[2].axhline(0, color="k", lw=0.6)
     axes[2].set_ylabel(r"$\dfrac{\partial \ell_i}{\partial \mathcal{G}^{(l)}_{i,m}}$")
     axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardized residual)")
-    titles = (r"(a) softmax distribution $p^{(l)}_{i,m}$", r"(b) one-hot target $\varpi^{(l)}_{i,m}$",
-              r"(c) gradient $\partial \ell_i/\partial \mathcal{G}^{(l)}_{i,m}"
-              r"=\chi\,(p^{(l)}_{i,m}-\varpi^{(l)}_{i,m})$")
-    for ax, lab in zip(axes, titles):
-        ax.axvline(tgt[i], color="k", ls="--", lw=1.0,
-                   label=r"residual target $t^{(l)}_i$" if lab == titles[0] else None)
+    titles = (
+        r"(a) softmax distribution $p^{(l)}_{i,m}$",
+        r"(b) one-hot target $\varpi^{(l)}_{i,m}$",
+        r"(c) gradient $\partial \ell_i/\partial \mathcal{G}^{(l)}_{i,m}"
+        r"=\chi\,(p^{(l)}_{i,m}-\varpi^{(l)}_{i,m})$",
+    )
+    for ax, lab in zip(axes, titles, strict=False):
+        ax.axvline(
+            tgt[i],
+            color="k",
+            ls="--",
+            lw=1.0,
+            label=r"residual target $t^{(l)}_i$" if lab == titles[0] else None,
+        )
         ax.set_title(lab, loc="left", fontsize=9, pad=2)
     axes[0].legend(loc="upper right", frameon=False)
     fig.tight_layout()

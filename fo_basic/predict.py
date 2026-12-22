@@ -64,17 +64,17 @@ MODES = ["forward_once", "adam"]
 # hasn't been retrained in a while.
 DATASETS = [
     ("California_Housing", load_california_housing, ["MedHouseVal"]),
-    ("Diabetes",          load_diabetes,          ["Progress"]),
+    ("Diabetes", load_diabetes, ["Progress"]),
     ("Energy_Efficiency", load_energy_efficiency, ["Heating_Load", "Cooling_Load"]),
     ("Superconductivity", load_superconductivity, ["Critical_Temp"]),
-    ("Concrete",          load_concrete,          ["Compressive_Strength"]),
-    ("Airfoil",           load_airfoil,           ["Sound_Pressure"]),
-    ("Wine_Quality",      load_wine_quality,      ["Quality"]),
-    ("Bike_Sharing",      load_bike_sharing,      ["Count"]),
-    ("Auto_MPG",          load_auto_mpg,          ["MPG"]),
+    ("Concrete", load_concrete, ["Compressive_Strength"]),
+    ("Airfoil", load_airfoil, ["Sound_Pressure"]),
+    ("Wine_Quality", load_wine_quality, ["Quality"]),
+    ("Bike_Sharing", load_bike_sharing, ["Count"]),
+    ("Auto_MPG", load_auto_mpg, ["MPG"]),
     ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
     ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
-    ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
+    ("UJIIndoorLoc", load_uji_indoor_loc, ["Longitude", "Latitude"]),
 ]
 
 
@@ -108,17 +108,17 @@ def _split_and_scale(X, y, seed, test=None):
 
 def _mae_rmse(pred, true):
     err = pred - true
-    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err ** 2)))
+    return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err**2)))
 
 
 def _load_model(dname, oname, mode, seed):
     """Load a pre-trained model from disk.
-    
+
     Args:
         dname: dataset name (e.g., "California_Housing")
         oname: output name (e.g., "MedHouseVal")
         mode: "forward_once" or "adam" (currently only forward_once is saved)
-    
+
     Returns:
         Loaded model object, or None if not found
     """
@@ -137,14 +137,14 @@ def run_once(mode, model, X, y, seed, test=None):
     """Evaluate a pre-trained model on a random test split, returning (MAE, RMSE) on the original target scale.
     For UJIIndoorLoc (``test`` given) they are on the min-max scaled [0, 1] target scale instead (error divided by
     the training range, as in the FFR paper, arXiv:2606.03927 Table 2), not in metres.
-    
+
     Args:
         mode: "forward_once" or "adam"
         model: pre-trained model object (or None to skip)
         X: input features
         y: target values
         seed: seed the model was trained with (its own 80/20 test split is used)
-    
+
     Returns:
         (mae, rmse) tuple on the original target scale, or (None, None) if model is None
     """
@@ -209,8 +209,10 @@ def main(args):
                     os.makedirs(out_dir, exist_ok=True)
                     metrics_path = os.path.join(out_dir, f"{tag}_metrics_{mode}.csv")
                     df.to_csv(metrics_path, index=True, index_label="index")
-                    print(f"  [{mode}] Metrics saved to {metrics_path} "
-                          f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})")
+                    print(
+                        f"  [{mode}] Metrics saved to {metrics_path} "
+                        f"(mean MAE={df.loc['mean', 'MAE']:.4f}, mean RMSE={df.loc['mean', 'RMSE']:.4f})"
+                    )
                 else:
                     print(f"  [{mode}] {tag}: FAILED (no valid evaluations)")
 
@@ -218,16 +220,35 @@ def main(args):
 def add_arguments():
     ap = argparse.ArgumentParser(
         prog="predict",
-        description="Evaluate Forward-Once/Adam MAE+RMSE over multiple runs per dataset.")
-    ap.add_argument("--seeds", "--runs", dest="seeds", type=int, default=N_SEEDS,
-                    help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
-                         "model is evaluated on the test split of its own seed")
-    ap.add_argument("--epochs", type=int, default=MAX_EP,
-                    help=f"number of training epochs per run (default: {MAX_EP})")
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated subset of dataset names to run (default: all)")
-    ap.add_argument("--modes", type=str, default=",".join(MODES),
-                    help=f"comma-separated modes to run (default: {','.join(MODES)})")
+        description="Evaluate Forward-Once/Adam MAE+RMSE over multiple runs per dataset.",
+    )
+    ap.add_argument(
+        "--seeds",
+        "--runs",
+        dest="seeds",
+        type=int,
+        default=N_SEEDS,
+        help=f"number of seeds to evaluate (SEED, SEED+1, ...; default: {N_SEEDS}); each "
+        "model is evaluated on the test split of its own seed",
+    )
+    ap.add_argument(
+        "--epochs",
+        type=int,
+        default=MAX_EP,
+        help=f"number of training epochs per run (default: {MAX_EP})",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset names to run (default: all)",
+    )
+    ap.add_argument(
+        "--modes",
+        type=str,
+        default=",".join(MODES),
+        help=f"comma-separated modes to run (default: {','.join(MODES)})",
+    )
     return ap.parse_args()
 
 

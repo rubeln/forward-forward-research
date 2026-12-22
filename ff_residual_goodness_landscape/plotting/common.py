@@ -26,11 +26,25 @@ from generate_data import SEED  # noqa: E402
 from model import ResidualGoodnessFF  # noqa: E402
 
 TAG = "Diabetes_Progress"
-CFG = dict(hidden=(64, 32, 16), n_bumps=16, n_grid=41, sharpness=4.0, epochs=100, batch=32, lr=3e-3)
+CFG = {
+    "hidden": (64, 32, 16),
+    "n_bumps": 16,
+    "n_grid": 41,
+    "sharpness": 4.0,
+    "epochs": 100,
+    "batch": 32,
+    "lr": 3e-3,
+}
 
 # Okabe-Ito palette (colour-blind safe)
 BLUE, ORANGE, GREEN, VERMILION, SKY, PURPLE = (
-    "#0072B2", "#E69F00", "#009E73", "#D55E00", "#56B4E9", "#CC79A7")
+    "#0072B2",
+    "#E69F00",
+    "#009E73",
+    "#D55E00",
+    "#56B4E9",
+    "#CC79A7",
+)
 FIG_W = 6.3
 
 
@@ -38,15 +52,28 @@ def setup_style() -> None:
     # The local TeX install drops the minus glyph (missing cmsy fonts), so usetex is opt-in via
     # RGL_USETEX=1; by default Computer Modern mathtext gives the LaTeX look without TeX.
     usetex = os.environ.get("RGL_USETEX") == "1" and shutil.which("latex") is not None
-    plt.rcParams.update({
-        "text.usetex": usetex, "font.family": "serif", "mathtext.fontset": "cm",
-        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
-        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
-        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
-        "figure.dpi": 150, "savefig.dpi": 300,    # only matters for raster output (PNG preview); PDFs are vector
-    })
+    plt.rcParams.update(
+        {
+            "text.usetex": usetex,
+            "font.family": "serif",
+            "mathtext.fontset": "cm",
+            "font.serif": ["cmr10", "DejaVu Serif"],
+            "axes.formatter.use_mathtext": True,
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "legend.fontsize": 8,
+            "xtick.labelsize": 8,
+            "ytick.labelsize": 8,
+            "axes.grid": True,
+            "grid.alpha": 0.25,
+            "grid.linewidth": 0.5,
+            "axes.axisbelow": True,
+            "lines.linewidth": 1.2,
+            "pdf.fonttype": 42,
+            "figure.dpi": 150,
+            "savefig.dpi": 300,  # only matters for raster output (PNG preview); PDFs are vector
+        }
+    )
 
 
 def load_data(tag: str = TAG) -> dict:
@@ -56,15 +83,20 @@ def load_data(tag: str = TAG) -> dict:
 
 def make_model(data: dict, cfg: dict = CFG) -> ResidualGoodnessFF:
     return ResidualGoodnessFF(
-        in_size=data["X_train"].shape[1], hidden=cfg["hidden"], n_bumps=cfg["n_bumps"],
-        n_grid=cfg["n_grid"], sharpness=cfg["sharpness"], seed=SEED)
+        in_size=data["X_train"].shape[1],
+        hidden=cfg["hidden"],
+        n_bumps=cfg["n_bumps"],
+        n_grid=cfg["n_grid"],
+        sharpness=cfg["sharpness"],
+        seed=SEED,
+    )
 
 
 @dataclass
 class Log:
     train_epochs: list = field(default_factory=list)
-    train_loss: list = field(default_factory=list)   # mean cross-entropy per sample
-    snapshots: dict = field(default_factory=dict)    # name -> W
+    train_loss: list = field(default_factory=list)  # mean cross-entropy per sample
+    snapshots: dict = field(default_factory=dict)  # name -> W
 
 
 def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epochs=(1,)):
@@ -78,22 +110,24 @@ def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epoch
     X_fit, y_fit = data["X_train"], data["y_train_pos"]
     model.init_layers(X_fit, y_fit, n_layers)
     logs = [Log() for _ in range(n_layers)]
-    for layer, log in zip(model.layers, logs):
+    for layer, log in zip(model.layers, logs, strict=False):
         log.snapshots["init"] = layer.W.copy()
 
     for ep in range(1, cfg["epochs"] + 1):
         loss = model.train_epoch(X_fit, y_fit, cfg["lr"], cfg["batch"], rng)
-        for layer, log, value in zip(model.layers, logs, loss):
+        for layer, log, value in zip(model.layers, logs, loss, strict=False):
             log.train_epochs.append(ep)
             log.train_loss.append(float(value))
             if ep in snapshot_epochs:
                 log.snapshots[f"epoch{ep}"] = layer.W.copy()
             if ep == cfg["epochs"]:
                 log.snapshots["last"] = layer.W.copy()
-    for layer, log in zip(model.layers, logs):
+    for layer, log in zip(model.layers, logs, strict=False):
         log.snapshots["final"] = layer.W.copy()
 
-    state = [dict(ctx=ctx, residual=residual) for ctx, residual in model.cascade_targets(X_fit, y_fit)]
+    state = [
+        {"ctx": ctx, "residual": residual} for ctx, residual in model.cascade_targets(X_fit, y_fit)
+    ]
     return model, logs, state
 
 

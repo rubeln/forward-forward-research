@@ -41,9 +41,9 @@ import numpy as np
 EPS = 1e-8
 
 # hyper-parameters of ../fo_basic (forward_once mode), changed there and here together
-LR_FO = 0.8e-3        # layers
-LR_OUT = 0.8e-2       # heads
-GRAD_CLIP = 1.0       # norm clip of a layer's update vector / abs clip of a head's error
+LR_FO = 0.8e-3  # layers
+LR_OUT = 0.8e-2  # heads
+GRAD_CLIP = 1.0  # norm clip of a layer's update vector / abs clip of a head's error
 
 
 def _bias_norm(H: np.ndarray) -> np.ndarray:
@@ -53,9 +53,15 @@ def _bias_norm(H: np.ndarray) -> np.ndarray:
 
 
 class FORCTRegressor:
-
-    def __init__(self, in_size: int, hidden=(64, 32, 16), seed: int = 42,
-                 lr_fo: float = LR_FO, lr_out: float = LR_OUT, grad_clip: float = GRAD_CLIP):
+    def __init__(
+        self,
+        in_size: int,
+        hidden=(64, 32, 16),
+        seed: int = 42,
+        lr_fo: float = LR_FO,
+        lr_out: float = LR_OUT,
+        grad_clip: float = GRAD_CLIP,
+    ):
         self.in_size = int(in_size)
         self.hidden = tuple(int(h) for h in hidden)
         self.nh = len(self.hidden)
@@ -65,12 +71,14 @@ class FORCTRegressor:
         # identically, deeper layers see the wider ``[bias_norm(h), bias_norm(x)]`` input
         rng = np.random.default_rng(seed)
         self.W: list = []
-        dim = self.in_size + 1                       # +1: built-in bias neuron
+        dim = self.in_size + 1  # +1: built-in bias neuron
         for width in self.hidden:
             self.W.append(rng.standard_normal((dim, width)) * np.sqrt(2.0 / dim))
-            dim = (width + 1) + (self.in_size + 1)   # input skip connection: [bias_norm(h), bias_norm(x)]
+            dim = (width + 1) + (
+                self.in_size + 1
+            )  # input skip connection: [bias_norm(h), bias_norm(x)]
         self.w_out: list = []
-        for width in self.hidden:                    # one linear head per layer
+        for width in self.hidden:  # one linear head per layer
             self.w_out.append(rng.standard_normal(width + 1) * np.sqrt(2.0 / (width + 1)))
         self.b_out = np.zeros(self.nh)
 
@@ -82,15 +90,15 @@ class FORCTRegressor:
         a0 = _bias_norm(np.atleast_2d(np.asarray(X, dtype=np.float64)))
         a = a0
         ins, zs, hs, hns, preds = [], [], [], [], []
-        for l in range(self.nh):
-            z = a @ self.W[l]
+        for layer in range(self.nh):
+            z = a @ self.W[layer]
             h = np.maximum(0.0, z)
             hn = _bias_norm(h)
             ins.append(a)
             zs.append(z)
             hs.append(h)
             hns.append(hn)
-            preds.append(hn @ self.w_out[l] + self.b_out[l])
+            preds.append(hn @ self.w_out[layer] + self.b_out[layer])
             a = np.concatenate([hn, a0], axis=1)
         return ins, zs, hs, hns, preds
 
@@ -118,27 +126,34 @@ class FORCTRegressor:
         ins, zs, hs, hns, preds = self._cascade(np.asarray(x)[None, :])
         resid = float(y_true)
         errors = []
-        for l in range(self.nh):
-            e = float(preds[l][0]) - resid
+        for layer in range(self.nh):
+            e = float(preds[layer][0]) - resid
             errors.append(e)
 
-            h = hs[l][0]
-            d = e * 2.0 * h * (zs[l][0] > 0.0)
+            h = hs[layer][0]
+            d = e * 2.0 * h * (zs[layer][0] > 0.0)
             dn = np.sqrt(d @ d)
             if dn > self.grad_clip:
                 d *= self.grad_clip / dn
-            self.W[l] -= self.lr_fo * np.outer(ins[l][0], d)
+            self.W[layer] -= self.lr_fo * np.outer(ins[layer][0], d)
 
-            hn = hns[l][0]
+            hn = hns[layer][0]
             ec = np.clip(e, -self.grad_clip, self.grad_clip)
-            self.w_out[l] -= self.lr_out * ec * hn
-            self.b_out[l] -= self.lr_out * ec
+            self.w_out[layer] -= self.lr_out * ec * hn
+            self.b_out[layer] -= self.lr_out * ec
 
-            resid = resid - float(preds[l][0])
+            resid = resid - float(preds[layer][0])
         return errors
 
-    def train(self, X: np.ndarray, y: np.ndarray, epochs: int, rng: np.random.Generator,
-              log_every: int = 10, on_epoch=None) -> dict:
+    def train(
+        self,
+        X: np.ndarray,
+        y: np.ndarray,
+        epochs: int,
+        rng: np.random.Generator,
+        log_every: int = 10,
+        on_epoch=None,
+    ) -> dict:
         """Online training for ``epochs`` epochs (a fresh permutation each epoch, one sample per update).
         Returns the per-epoch mean squared error ``e_l^2`` of every layer, measured on the fly."""
         n = len(y)
@@ -147,11 +162,15 @@ class FORCTRegressor:
             tot = np.zeros(self.nh)
             for i in rng.permutation(n):
                 tot += np.square(self.train_sample(X[i], y[i]))
-            for l in range(self.nh):
-                history[l].append(float(tot[l]) / n)
+            for layer in range(self.nh):
+                history[layer].append(float(tot[layer]) / n)
             if ep == 1 or ep % log_every == 0 or ep == epochs:
-                print(f"    epoch {ep:>3d}/{epochs}  local MSE " +
-                      "  ".join(f"L{l + 1}={history[l][-1]:.4f}" for l in range(self.nh)))
+                print(
+                    f"    epoch {ep:>3d}/{epochs}  local MSE "
+                    + "  ".join(
+                        f"L{layer + 1}={history[layer][-1]:.4f}" for layer in range(self.nh)
+                    )
+                )
             if on_epoch is not None:
                 on_epoch(ep)
         return {"layers": history}

@@ -42,29 +42,56 @@ from forward_once_regression_multiple import (
 from matplotlib.lines import Line2D
 from predict import DATASETS, _split_and_scale
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic")
-RIDGE = 1e-3     # probe ridge strength, relative to n_train (features are standardised)
+OUT_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "plots", "layer_error_fo_basic"
+)
+RIDGE = 1e-3  # probe ridge strength, relative to n_train (features are standardised)
 # Okabe-Ito palette, as in fig_spectrum.py
 METHODS = (("adam", "Adam", "#E69F00"), ("forward_once", "Forward-Once", "#0072B2"))
 FIG_W = 6.3
-COLLECTIVE_W = 7.0    # one grid per method, every dataset as a panel
+COLLECTIVE_W = 7.0  # one grid per method, every dataset as a panel
 COLLECTIVE_COLS = 3
 # Dataviz categorical slots (light mode) + 6 extra hues. Fourteen series do not clear the palette
 # validator's CVD / normal-vision floors, so each dataset also gets its own marker shape.
-OVERLAY_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948",
-                  "#0f8b8d", "#3d5a9e", "#8a9a1b", "#9b2254", "#8e4fa8", "#b5651d"]
+OVERLAY_COLORS = [
+    "#2a78d6",
+    "#eb6834",
+    "#1baf7a",
+    "#eda100",
+    "#e87ba4",
+    "#008300",
+    "#6250d6",
+    "#e34948",
+    "#0f8b8d",
+    "#3d5a9e",
+    "#8a9a1b",
+    "#9b2254",
+    "#8e4fa8",
+    "#b5651d",
+]
 OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
 
 
 def setup_style() -> None:
-    plt.rcParams.update({
-        "font.family": "serif", "mathtext.fontset": "cm",
-        "font.serif": ["cmr10", "DejaVu Serif"], "axes.formatter.use_mathtext": True,
-        "font.size": 9, "axes.labelsize": 9, "legend.fontsize": 8,
-        "xtick.labelsize": 8, "ytick.labelsize": 8,
-        "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.5,
-        "axes.axisbelow": True, "lines.linewidth": 1.2, "pdf.fonttype": 42,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "serif",
+            "mathtext.fontset": "cm",
+            "font.serif": ["cmr10", "DejaVu Serif"],
+            "axes.formatter.use_mathtext": True,
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "legend.fontsize": 8,
+            "xtick.labelsize": 8,
+            "ytick.labelsize": 8,
+            "axes.grid": True,
+            "grid.alpha": 0.25,
+            "grid.linewidth": 0.5,
+            "axes.axisbelow": True,
+            "lines.linewidth": 1.2,
+            "pdf.fonttype": 42,
+        }
+    )
 
 
 def bias_norm_rows(H):
@@ -77,8 +104,8 @@ def forward_layers_forward_once(model, X):
     """Forward-Once: every hidden layer gets the bias-normalised activity of the layer below, the
     output is the linear neuron on the last bias-normalised activity."""
     hidden, A = [], bias_norm_rows(X)
-    for l in range(model.nh):
-        H = relu(A @ model.W[l])
+    for layer in range(model.nh):
+        H = relu(A @ model.W[layer])
         hidden.append(H)
         A = bias_norm_rows(H)
     return hidden, A @ model.w_out + model.b_out
@@ -89,8 +116,8 @@ def forward_layers(model, X):
     if isinstance(model, ForwardOnceRegressor):
         return forward_layers_forward_once(model, X)
     hidden, H = [], X
-    for l in range(model.nl - 1):
-        H = relu(H @ model.W[l] + model.b[l])
+    for layer in range(model.nl - 1):
+        H = relu(H @ model.W[layer] + model.b[layer])
         hidden.append(H)
     return hidden, (H @ model.W[-1] + model.b[-1])[:, 0]
 
@@ -104,11 +131,13 @@ def check_forward(model, X, out) -> None:
 def probe_errors(F_tr, y_tr, F_te, y_te):
     """Train / test MSE of a ridge regression from features F to the target y."""
     mu, sd = F_tr.mean(axis=0), F_tr.std(axis=0)
-    sd[sd < 1e-12] = 1.0                      # dead units / constant inputs
+    sd[sd < 1e-12] = 1.0  # dead units / constant inputs
     A_tr, A_te = (F_tr - mu) / sd, (F_te - mu) / sd
     ym = y_tr.mean()
-    w = np.linalg.solve(A_tr.T @ A_tr + RIDGE * len(A_tr) * np.eye(A_tr.shape[1]), A_tr.T @ (y_tr - ym))
-    mse = lambda A, y: float(np.mean((A @ w + ym - y) ** 2))   # noqa: E731
+    w = np.linalg.solve(
+        A_tr.T @ A_tr + RIDGE * len(A_tr) * np.eye(A_tr.shape[1]), A_tr.T @ (y_tr - ym)
+    )
+    mse = lambda A, y: float(np.mean((A @ w + ym - y) ** 2))  # noqa: E731
     return mse(A_tr, y_tr), mse(A_te, y_te)
 
 
@@ -125,7 +154,7 @@ def layer_profile(model, X_tr, y_tr, X_te, y_te):
     h_tr, out_tr = forward_layers(model, X_tr)
     h_te, out_te = forward_layers(model, X_te)
     check_forward(model, X_tr, out_tr)
-    layers = [(X_tr, X_te)] + list(zip(h_tr, h_te))
+    layers = [(X_tr, X_te)] + list(zip(h_tr, h_te, strict=False))
     prof = [probe_errors(a, y_tr, b, y_te) for a, b in layers]
     prof.append((float(np.mean((out_tr - y_tr) ** 2)), float(np.mean((out_te - y_te) ** 2))))
     return prof
@@ -143,24 +172,47 @@ def plot_collective(rows) -> None:
             continue
         tags = list(dict.fromkeys(r["dataset"] for r in mrows))
         nrow = -(-len(tags) // COLLECTIVE_COLS)
-        fig, axes = plt.subplots(nrow, COLLECTIVE_COLS, figsize=(COLLECTIVE_W, 1.9 * nrow + 0.5), squeeze=False)
-        for ax, tag in zip(axes.flat, tags):
+        fig, axes = plt.subplots(
+            nrow, COLLECTIVE_COLS, figsize=(COLLECTIVE_W, 1.9 * nrow + 0.5), squeeze=False
+        )
+        for ax, tag in zip(axes.flat, tags, strict=False):
             drows = [r for r in mrows if r["dataset"] == tag]
             x = np.arange(len(drows))
-            ax.plot(x, [r["train_mse"] for r in drows], color=color, ls="-", marker="o", ms=2.5, label="train")
-            ax.plot(x, [r["test_mse"] for r in drows], color=color, ls="--", marker="s", ms=2.5, label="test")
+            ax.plot(
+                x,
+                [r["train_mse"] for r in drows],
+                color=color,
+                ls="-",
+                marker="o",
+                ms=2.5,
+                label="train",
+            )
+            ax.plot(
+                x,
+                [r["test_mse"] for r in drows],
+                color=color,
+                ls="--",
+                marker="s",
+                ms=2.5,
+                label="test",
+            )
             ax.set_yscale("log")
             ax.set_xticks(x, [short_label(r["layer"]) for r in drows])
             ax.set_title(tag.replace("_", " "), fontsize=7, pad=2)
             ax.tick_params(labelsize=6)
-        for ax in axes.flat[len(tags):]:
+        for ax in axes.flat[len(tags) :]:
             ax.set_visible(False)
         for ax in axes[:, 0]:
             ax.set_ylabel("MSE (std. target)", fontsize=7)
         handles, labels = axes.flat[0].get_legend_handles_labels()
-        fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0))
-        fig.suptitle(f"{name}: error over layers, all datasets (linear probe; last point = network output)",
-                     fontsize=9, y=0.995)
+        fig.legend(
+            handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0)
+        )
+        fig.suptitle(
+            f"{name}: error over layers, all datasets (linear probe; last point = network output)",
+            fontsize=9,
+            y=0.995,
+        )
         fig.tight_layout(rect=(0, 0.03, 1, 0.95))
         path = os.path.join(OUT_DIR, f"collective_{mode}.pdf")
         fig.savefig(path, bbox_inches="tight")
@@ -175,7 +227,7 @@ def plot_overlay(rows) -> None:
     slope / shape is compared: y = MSE(layer) / MSE(input) on a log axis (below 1 = the layer made
     the target more linearly decodable than the raw features).
     """
-    curves = {}   # (mode, tag) -> (layer labels, train ratio, test ratio)
+    curves = {}  # (mode, tag) -> (layer labels, train ratio, test ratio)
     for mode, _, _ in METHODS:
         mrows = [r for r in rows if r["method"] == mode]
         for tag in dict.fromkeys(r["dataset"] for r in mrows):
@@ -193,7 +245,7 @@ def plot_overlay(rows) -> None:
             continue
         assert len(tags) <= len(OVERLAY_COLORS), "not enough overlay colours"
         fig, ax = plt.subplots(figsize=(COLLECTIVE_W, 3.6))
-        for color, marker, tag in zip(OVERLAY_COLORS, OVERLAY_MARKERS, tags):
+        for color, marker, tag in zip(OVERLAY_COLORS, OVERLAY_MARKERS, tags, strict=False):
             labs, tr, te = curves[mode, tag]
             x = np.arange(len(labs))
             ax.plot(x, tr, color=color, ls="-", marker=marker, ms=3, label=tag.replace("_", " "))
@@ -201,14 +253,25 @@ def plot_overlay(rows) -> None:
         ax.axhline(1.0, color="0.5", lw=0.6, zorder=0)
         ax.set_yscale("log")
         ax.set_ylim(*ylim)
-        ax.set_xticks(x, [short_label(l) for l in labs])
+        ax.set_xticks(x, [short_label(layer) for layer in labs])
         ax.set_ylabel("MSE relative to input (input = 1)")
-        ax.set_title(f"{name}: relative error over layers, all datasets (each curve starts at its input error)",
-                     loc="left", fontsize=8, pad=2)
+        ax.set_title(
+            f"{name}: relative error over layers, all datasets (each curve starts at its input error)",
+            loc="left",
+            fontsize=8,
+            pad=2,
+        )
         handles, labels = ax.get_legend_handles_labels()
         handles += [Line2D([], [], color="0.3", ls="-"), Line2D([], [], color="0.3", ls="--")]
         labels += ["train", "test"]
-        ax.legend(handles, labels, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=6.5)
+        ax.legend(
+            handles,
+            labels,
+            loc="center left",
+            bbox_to_anchor=(1.01, 0.5),
+            frameon=False,
+            fontsize=6.5,
+        )
         fig.tight_layout()
         path = os.path.join(OUT_DIR, f"overlay_{mode}.pdf")
         fig.savefig(path, bbox_inches="tight")
@@ -234,19 +297,31 @@ def run(dname, oname, X_all, y_all) -> list:
             continue
         prof = layer_profile(models[mode], X_tr, y_tr, X_te, y_te)
         n_hidden = len(prof) - 2
-        labels = ["input"] + [f"layer {l}" for l in range(1, n_hidden + 1)] + ["output"]
+        labels = ["input"] + [f"layer {layer}" for layer in range(1, n_hidden + 1)] + ["output"]
         x = np.arange(len(prof))
         fig, ax = plt.subplots(figsize=(FIG_W, 2.9))
         ax.plot(x, [p[0] for p in prof], color=color, ls="-", marker="o", ms=3, label="train")
         ax.plot(x, [p[1] for p in prof], color=color, ls="--", marker="s", ms=3, label="test")
-        for lab, (tr, te) in zip(labels, prof):
-            rows.append(dict(method=mode, dataset=tag, layer=lab, train_mse=round(tr, 5), test_mse=round(te, 5)))
+        for lab, (tr, te) in zip(labels, prof, strict=False):
+            rows.append(
+                {
+                    "method": mode,
+                    "dataset": tag,
+                    "layer": lab,
+                    "train_mse": round(tr, 5),
+                    "test_mse": round(te, 5),
+                }
+            )
             print(f"[{mode:>12}] {lab:>8}: train MSE={tr:.4f}  test MSE={te:.4f}")
         ax.set_yscale("log")
         ax.set_xticks(x, labels)
         ax.set_ylabel("MSE (standardised target)")
-        ax.set_title(f"{name}, {tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
-                     loc="left", fontsize=9, pad=2)
+        ax.set_title(
+            f"{name}, {tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
+            loc="left",
+            fontsize=9,
+            pad=2,
+        )
         ax.legend(frameon=False, ncol=2)
         fig.tight_layout()
         path = os.path.join(OUT_DIR, f"{tag}_{mode}.pdf")
@@ -279,7 +354,8 @@ def main(wanted) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--datasets", type=str, default=None,
-                    help="comma-separated dataset names (default: all)")
+    ap.add_argument(
+        "--datasets", type=str, default=None, help="comma-separated dataset names (default: all)"
+    )
     args = ap.parse_args()
     main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)

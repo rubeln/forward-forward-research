@@ -27,8 +27,12 @@ ROOT = Path(__file__).resolve().parent
 TARGETS = {"fig_layer_error.py", "fig_spectrum.py"}
 SKIP_DIRS = {"legacy", "venv", "__pycache__"}
 # plotting scripts in dependency order (all live in plots/)
-FINAL_SCRIPTS = ["plots/compare_algorithms.py", "plots/plot_comparison.py",
-                 "plots/fig_layer1_share.py", "plots/fig_depth_collapse.py"]
+FINAL_SCRIPTS = [
+    "plots/compare_algorithms.py",
+    "plots/plot_comparison.py",
+    "plots/fig_layer1_share.py",
+    "plots/fig_depth_collapse.py",
+]
 
 
 def find_scripts() -> list[Path]:
