@@ -140,12 +140,12 @@ def check_representations_forward_once(model, X, raw) -> None:
 
 # method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
 METHODS = {
-    "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam", "_adam"),
+    "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam-Base", "_adam"),
     "forward_once": (
         ForwardOnceRegressor,
         representations_forward_once,
         check_representations_forward_once,
-        "Forward-Once",
+        "FF-Base",
         "_forward_once",
     ),
 }

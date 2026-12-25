@@ -48,7 +48,7 @@ OUT_DIR = os.path.join(
 )
 RIDGE = 1e-3  # probe ridge strength, relative to n_train (features are standardised)
 # Okabe-Ito palette, as in fig_spectrum.py
-METHODS = (("adam", "Adam", "#E69F00"), ("forward_once", "Forward-Once", "#0072B2"))
+METHODS = (("adam", "Adam-Base", "#E69F00"), ("forward_once", "FF-Base", "#0072B2"))
 FIG_W = 6.3
 COLLECTIVE_W = 7.0  # one grid per method, every dataset as a panel
 COLLECTIVE_COLS = 3

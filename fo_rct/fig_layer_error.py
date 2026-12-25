@@ -32,7 +32,7 @@ from data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_once"
 METHOD = "fo_rct"  # method key of the summary.csv read by fig_layer1_share.py
-TITLE = "FO-RCT"
+TITLE = "FF-RCT"
 OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", "layer_error_fo_rct")
 # Okabe-Ito palette, as in the other thesis figures
 BLUE = "#0072B2"

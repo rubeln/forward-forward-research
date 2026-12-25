@@ -49,7 +49,7 @@ SPLITS = (
     ("val", GREEN, ":", "^", r"validation $\mathcal{D}_{\mathrm{val}}$"),
     ("test", ORANGE, "--", "s", "test"),
 )
-TITLE = "Residual Goodness Landscape FF regressor"
+TITLE = "FF-RGL"
 XLABEL = r"layers $k$ in the cascade ($k=0$: training mean)"
 YLABEL = r"MSE of $\hat{y}^{(k)}$ (standardized target)"
 COLLECTIVE_W = 7.0  # one grid for all datasets, and one overlay axis
