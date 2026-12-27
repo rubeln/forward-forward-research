@@ -13,16 +13,29 @@ non-stationary because the layers below keep learning.  At the start of every
 epoch each layer's candidate range is re-fitted to its current residual.
 Inference uses all layers (goodness-weighted mean over candidate values,
 summed over the cascade); the validation split that ``generate_data.py``
-carved out of the training data is only reported.
+carved out of the training data is only reported (it never selects anything).
+
+Controls (all off by default, they do not change the main method)
+------------------------------------------------------------------
+``--no-val-split``   fit on the *whole* 80 % training portion (``X_train`` and ``X_val`` of the npz file put together,
+                     same standardisation, same test split), matching what Adam-Base / FF-Base / FF-RCT see.  The
+                     validation set is then not used at all (no validation loss is computed or printed).
+``--variant noresidual``  RGL-NoResidual: every layer is trained on ``y`` instead of the residual cascade target,
+                     output = mean of the layer readouts (``--noresidual-readout last``: final layer's readout).
+``--variant noskip``      RGL-NoSkip: layers > 1 get only the previous layer's output, not the raw input ``x``.
+Each combination writes its own files (``<tag>_forward_forward[_<variant>][_noval][_s<seed>].pkl``, performance row
+with that ``mode``) next to the main method's and never overwrites them, see ``model.variant_mode``.
 
 Output:
-  trained_models/<tag>_forward_forward.pkl
+  trained_models/<tag>_<mode>.pkl       (<mode> = forward_forward, forward_forward_noval, ..._noresidual, ..._noskip)
   results/<tag>_training.png   (goodness landscape of layer 1 + depth profile)
   performance/                 (FLOPs / memory, see perf_tracker.py)
 
 Usage:
     python3 train.py
     python3 train.py --datasets Diabetes,Airfoil --epochs 60
+    python3 train.py --seeds 3 --no-val-split --datasets Diabetes,Auto_MPG,Energy_Efficiency,Concrete
+    python3 train.py --seeds 3 --variant noresidual
 """
 
 from __future__ import annotations
@@ -39,7 +52,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from generate_data import DATA_DIR, DATASETS, SEED, seed_list, seed_suffix
-from model import ResidualGoodnessFF
+from model import NORESIDUAL_READOUTS, VARIANTS, ResidualGoodnessFF, variant_mode
 from perf_tracker import PerfRun, count_flops, peak_bytes
 
 HIDDEN = (64, 32, 16)
@@ -53,7 +66,12 @@ SHARPNESS = 4.0  # inverse temperature of the softmax over candidate goodness
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
 PROJECT = "ff_residual_goodness_landscape"
-MODE = "forward_forward"
+MODE = "forward_forward"  # the main method; controls get a suffix, see model.variant_mode
+
+
+def run_mode(cfg) -> str:
+    """File-name suffix / performance ``mode`` of the run described by ``cfg`` (``MODE`` for the main method)."""
+    return variant_mode(cfg.variant, not cfg.no_val_split)
 
 
 def split_tag(tag: str):
@@ -66,10 +84,16 @@ def split_tag(tag: str):
 
 
 def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
-    X_fit = data["X_train"]
-    y_fit = data["y_train_pos"]
+    use_val = not cfg.no_val_split
     X_val, y_val = data["X_val"], data["y_val"]
     X_te, y_te = data["X_test"], data["y_test"]
+    if use_val:  # main protocol: the validation part is carved out of the fit set and only reported
+        X_fit, y_fit = data["X_train"], data["y_train_pos"]
+    else:  # matched fit set: the whole 80 % training portion (same scaling, the test split is untouched)
+        X_fit = np.concatenate((data["X_train"], X_val))
+        y_fit = np.concatenate((data["y_train_pos"], y_val))
+    residual, skip = VARIANTS[cfg.variant]
+    mode = run_mode(cfg)
 
     model = ResidualGoodnessFF(
         in_size=X_fit.shape[1],
@@ -78,11 +102,15 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
         n_grid=cfg.n_grid,
         sharpness=cfg.sharpness,
         seed=seed,
+        residual=residual,
+        skip=skip,
+        noresidual_readout=cfg.noresidual_readout,
     )
     rng = np.random.default_rng(seed + 2)
 
     arch = f"{X_fit.shape[1]}(+{cfg.n_bumps} bumps)->" + "->".join(str(h) for h in cfg.hidden)
-    print(f"\n  [{tag}]  {arch}  |  fit={len(X_fit)} val={len(X_val)} test={len(X_te)}")
+    sizes = f"fit={len(X_fit)} val={len(X_val) if use_val else 'unused'} test={len(X_te)}"
+    print(f"\n  [{tag}]  {arch}  |  {sizes}  |  mode={mode}")
 
     model.init_layers(X_fit, y_fit)  # all layers exist from the start; none is ever frozen
     n_layers = len(model.layers)
@@ -94,14 +122,13 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
         PROJECT,
         dname,
         oname,
-        MODE,
+        mode,
         arch,
         progress_unit="epoch",
-        data=(X_fit, y_fit, X_val, y_val, X_te, y_te),
+        data=(X_fit, y_fit, X_val, y_val, X_te, y_te) if use_val else (X_fit, y_fit, X_te, y_te),
     )
     n, b = len(X_fit), min(cfg.batch, len(X_fit))
     k = min(32, n)
-    k_val = min(32, len(X_val))
     steps_per_epoch = n // b  # incomplete last batch of an epoch is dropped
     steps = steps_per_epoch * cfg.epochs
 
@@ -133,20 +160,25 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
 
     depth = model.active_depth
     profile = model.depth_profile(X_te, y_te)
+    # per-row cost of ``depth_profile`` (data independent); probed on validation rows, or on fit rows when the
+    # validation part is not used so that no held-out data is touched
+    X_pr, y_pr = (X_val, y_val) if use_val else (X_fit, y_fit)
+    k_pr = min(32, len(X_pr))
     depth_row = (
-        count_flops(
-            lambda mdl, xb, yb: mdl.depth_profile(xb, yb), model, X_val[:k_val], y_val[:k_val]
-        )
-        / k_val
+        count_flops(lambda mdl, xb, yb: mdl.depth_profile(xb, yb), model, X_pr[:k_pr], y_pr[:k_pr])
+        / k_pr
     )
     x1 = X_te[:1]
     infer = count_flops(lambda mdl, xb: mdl.predict(xb), model, x1)
-    # test profile + val profile (printed below) + test prediction
-    perf.add("eval", depth_row, len(X_val) + len(X_te))
+    # test profile (+ val profile printed below, only with a validation split) + test prediction
+    perf.add("eval", depth_row, (len(X_val) if use_val else 0) + len(X_te))
     perf.add("eval", infer, len(X_te))
     test_mse = float(np.mean((model.predict(X_te) - y_te) ** 2))
+    val_txt = (
+        f"  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}" if use_val else ""
+    )
     print(
-        f"  -> active depth {depth}/{len(cfg.hidden)}  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}"
+        f"  -> active depth {depth}/{len(cfg.hidden)}{val_txt}"
         f"  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)"
     )
     print(
@@ -163,32 +195,43 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
             extra={
                 "active_depth": depth,
                 "epochs": cfg.epochs,
-                "n_updates": steps * n_layers,
+                "n_updates": steps * n_layers,  # layer updates (every step updates all layers)
+                "update_steps": steps,  # simultaneous optimiser steps
                 "batch_size": cfg.batch,
+                "variant": cfg.variant,
+                "use_val_split": int(use_val),
+                "n_fit": n,
+                "noresidual_readout": cfg.noresidual_readout if not residual else "",
             },
         )
 
+    # diagnostic plot data: validation rows if there are any, otherwise rows of the fit set (never the test set)
+    X_diag, y_diag = (X_val, y_val) if use_val else (X_fit, y_fit)
     return {
         "model": model,
         "profile": profile,
         "arch": arch,
         "active_depth": depth,
         "test_mse": test_mse,
-        "X_val": X_val,
-        "y_val": y_val,
+        "X_diag": X_diag,
+        "y_diag": y_diag,
+        "diag_name": "validation" if use_val else "training",
+        "mode": mode,
     }
 
 
 def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     sfx = seed_suffix(seed)
+    mode = res["mode"]
+    plot_sfx = mode[len(MODE) :]  # "" for the main method, "_noval", "_noresidual", ...
     os.makedirs(MODELS_DIR, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
     model = res["model"]
 
-    with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}{sfx}.pkl"), "wb") as f:
+    with open(os.path.join(MODELS_DIR, f"{tag}_{mode}{sfx}.pkl"), "wb") as f:
         pickle.dump({"model": model, "arch": res["arch"], "active_depth": res["active_depth"]}, f)
 
-    X_val, y_val = res["X_val"], res["y_val"]
+    X_val, y_val = res["X_diag"], res["y_diag"]
     show = min(5, len(X_val))
     layer = model.layers[0]
     z_ctx = model._z_ctx(layer, X_val[:show])
@@ -196,7 +239,11 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     pred = model.readout(0, z_ctx)
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
-    fig.suptitle(f"Residual Goodness Landscape - {tag}", fontsize=13, fontweight="bold")
+    fig.suptitle(
+        f"Residual Goodness Landscape ({mode}) - {tag}  [{res['diag_name']} samples]",
+        fontsize=13,
+        fontweight="bold",
+    )
     for i in range(show):
         (line,) = ax1.plot(layer.grid, goodness[i], lw=1.5, alpha=0.9)
         ax1.axvline(y_val[i], color=line.get_color(), ls=":", lw=1.2)
@@ -218,9 +265,12 @@ def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     ax2.grid(True, alpha=0.3)
 
     plt.tight_layout()
-    fig.savefig(os.path.join(OUT_DIR, f"{tag}_training{sfx}.png"), dpi=150)
+    fig.savefig(os.path.join(OUT_DIR, f"{tag}_training{plot_sfx}{sfx}.png"), dpi=150)
     plt.close(fig)
-    print(f"  -> saved: {MODELS_DIR}/{tag}_{MODE}{sfx}.pkl  and  {OUT_DIR}/{tag}_training{sfx}.png")
+    print(
+        f"  -> saved: {MODELS_DIR}/{tag}_{mode}{sfx}.pkl  and  "
+        f"{OUT_DIR}/{tag}_training{plot_sfx}{sfx}.png"
+    )
 
 
 def main(cfg) -> None:
@@ -235,6 +285,13 @@ def main(cfg) -> None:
     print(
         f"  epochs={cfg.epochs} (all layers simultaneously)  batch={cfg.batch}  lr={cfg.lr} (Adam, constant)  "
         f"sharpness={cfg.sharpness}"
+    )
+    residual, skip = VARIANTS[cfg.variant]
+    print(
+        f"  variant={cfg.variant} (residual targets={residual}, input skip={skip}"
+        + (f", readout={cfg.noresidual_readout}" if not residual else "")
+        + f")  fit set={'whole training portion (no validation split)' if cfg.no_val_split else 'training minus validation holdout'}"
+        f"  mode={run_mode(cfg)}"
     )
     print("=" * 66)
 
@@ -298,6 +355,27 @@ def parse_args():
         help="inverse temperature of the softmax over candidate goodness",
     )
     ap.add_argument("--hidden", type=str, default=",".join(str(h) for h in HIDDEN))
+    ap.add_argument(
+        "--variant",
+        choices=sorted(VARIANTS),
+        default="rgl",
+        help="rgl = main method; noresidual = every layer trained on y (RGL-NoResidual); "
+        "noskip = layers > 1 without the raw input (RGL-NoSkip)",
+    )
+    ap.add_argument(
+        "--no-val-split",
+        dest="no_val_split",
+        action="store_true",
+        help="fit on the whole 80%% training portion (matched fit set, no validation loss is logged)",
+    )
+    ap.add_argument(
+        "--noresidual-readout",
+        dest="noresidual_readout",
+        choices=NORESIDUAL_READOUTS,
+        default="mean",
+        help="--variant noresidual only: network output = mean of the layer readouts (default) "
+        "or the final layer's readout",
+    )
     cfg = ap.parse_args()
     cfg.hidden = tuple(int(h) for h in cfg.hidden.split(","))
     return cfg

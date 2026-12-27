@@ -1,9 +1,11 @@
 """Covariance spectrum of each layer's representation after training: FO-RCT.
 
-Loads the checkpoint ``trained_models/<tag>_forward_once.pkl`` and the training part of the split of
-``data.py`` (no training).  For every layer the representation of its own units, the L2-normalised
+Loads the checkpoints ``trained_models/<tag>_forward_once[_s<seed>].pkl`` and the training part of the split of
+``data.py`` of each seed (no training).  Every seed that has a checkpoint is processed: seed 42 (SEED) keeps the
+legacy file names, every other seed writes its figure with an extra ``_s<seed>`` suffix before the extension
+and adds its rows to summary.csv (column ``seed``, first column).  For every layer the representation of its own units, the L2-normalised
 ReLU activity ``h / ||h||``, is centred and the eigenvalues of its covariance are normalised to sum to
-one.  The same network at its seeded initialisation (untrained, with its normalisation statistics
+one.  The same network at the seeded initialisation of that seed (untrained, with its normalisation statistics
 recomputed on the training data as at the end of training) is drawn dotted as a reference, since the
 spectrum of a layer is also shaped by its input.
 
@@ -18,14 +20,15 @@ Prints (not part of the figure): effective rank, number of directions carrying 9
 the variance, the largest eigenvalue share and the number of null directions.
 
 Usage (from this folder):  python3 fig_spectrum.py [--datasets Diabetes,Airfoil]
-Output: ../plots/spectrum_fo_rct/<tag>.pdf and summary.csv.  Datasets without a
-checkpoint are skipped.
+Output: ../plots/spectrum_fo_rct/<tag>[_s<seed>].pdf and summary.csv (one row per seed / state / layer).
+Datasets without a checkpoint are skipped.
 """
 
 import argparse
 import csv
 import os
 import pickle
+import re
 import sys
 
 import matplotlib
@@ -38,7 +41,7 @@ from matplotlib.ticker import MaxNLocator
 
 PROJECT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PROJECT)  # data.py and model.py (needed for unpickling)
-from data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa: E402
+from data import DATASETS, SEED, iter_outputs, seed_suffix, split_and_scale, uji_test  # noqa: E402
 from model import FORCTRegressor  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
@@ -77,8 +80,21 @@ def setup_style() -> None:
     )
 
 
-def load_trained(tag: str):
-    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl")
+def checkpoint_seeds(tag: str) -> list:
+    """Seeds with a checkpoint ``trained_models/<tag>_forward_once[_s<seed>].pkl``; the legacy name is SEED."""
+    if not os.path.isdir(MODELS_DIR):
+        return []
+    pat = re.compile(rf"{re.escape(tag)}_{MODE}(?:_s(\d+))?\.pkl")
+    seeds = set()
+    for name in os.listdir(MODELS_DIR):
+        m = pat.fullmatch(name)
+        if m:
+            seeds.add(int(m.group(1)) if m.group(1) else SEED)
+    return sorted(seeds)
+
+
+def load_trained(tag: str, seed: int):
+    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}{seed_suffix(seed)}.pkl")
     if not os.path.exists(path):
         return None
     with open(path, "rb") as f:
@@ -109,15 +125,29 @@ def effective_rank(lam):
 
 
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output; return one summary row per (state, layer)."""
+    """Plot one dataset/output for every seed with a checkpoint; one summary row per (seed, state, layer)."""
     tag = f"{dname}_{oname.replace(' ', '_')}"
-    trained = load_trained(tag)
-    if trained is None:
-        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
+    seeds = checkpoint_seeds(tag)
+    if not seeds:
+        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}[_s<seed>].pkl")
         return []
-    X_tr = split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
+    print(f"[seeds] {tag}: {seeds}")
+    rows = []
+    for seed in seeds:
+        rows += run_seed(dname, oname, X_all, y_all, seed)
+    return rows
+
+
+def run_seed(dname, oname, X_all, y_all, seed) -> list:
+    """Plot one dataset/output of one seed; return one summary row per (state, layer)."""
+    tag = f"{dname}_{oname.replace(' ', '_')}"
+    trained = load_trained(tag, seed)
+    if trained is None:
+        print(f"[skip] {tag} seed {seed}: no checkpoint {MODELS_DIR}/{tag}_{MODE}{seed_suffix(seed)}.pkl")
+        return []
+    X_tr = split_and_scale(X_all, y_all, seed, test=uji_test(dname, oname))[0]
     init = FORCTRegressor(
-        X_tr.shape[1], hidden=trained.hidden, seed=SEED
+        X_tr.shape[1], hidden=trained.hidden, seed=seed
     )  # untrained reference, same init
 
     spectra, raw_ranks = {}, {}
@@ -127,7 +157,7 @@ def run(dname, oname, X_all, y_all) -> list:
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
     print(
-        f"\ndataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  hidden={trained.hidden}  "
+        f"\ndataset={tag}  seed={seed}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  hidden={trained.hidden}  "
         f"(input skip connections, residual cascade)"
     )
     rows = []
@@ -136,6 +166,7 @@ def run(dname, oname, X_all, y_all) -> list:
             k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
             rows.append(
                 {
+                    "seed": seed,
                     "method": METHOD,
                     "dataset": tag,
                     "state": name,
@@ -183,7 +214,7 @@ def run(dname, oname, X_all, y_all) -> list:
     ax1.legend(handles=handles, loc="upper right", frameon=False)
     fig.tight_layout()
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}.pdf")
+    path = os.path.join(OUT_DIR, f"{tag}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))

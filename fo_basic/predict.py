@@ -4,10 +4,10 @@ predict.py – Forward-Once vs. Adam metrics evaluation
 Companion script for the model-training scripts in this directory
 (forward_once_regression_multiple.py and forward_once_regression_multiple_optimized_LR.py).
 Both save their final-epoch checkpoints to trained_models/<dataset>_<output>_<mode>.pkl
-(mode in "forward_once"/"adam"), so this script only needs symbols that are identical in both
-modules (ForwardOnceRegressor/AdamRegressor/loaders) -- pickle.load() itself resolves each
-object's class from whichever module actually trained/saved it, regardless of which one this
-file imports from below.
+(mode in "forward_once"/"adam_mb32"), so this script only needs symbols that are identical in both
+modules (ForwardOnceRegressor/AdamRegressor/loaders). Checkpoints saved while the trainer ran as
+``__main__`` record their classes as ``__main__.*``; _TrainerUnpickler maps those back to the
+trainer module.
 
 Those scripts train Forward-Once (and, for forward_once_regression_multiple.py, also Adam) on
 each dataset once and only plot the MSE curves over the training epochs. This script instead
@@ -19,7 +19,7 @@ run, and writes a metrics_<mode>.csv per dataset/output/mode with one row per ru
 Usage:
     python3 predict.py
     python3 predict.py --seeds 5
-    python3 predict.py --datasets Diabetes,Airfoil --modes forward_once,adam
+    python3 predict.py --datasets Diabetes,Airfoil --modes forward_once,adam_mb32
 """
 
 import argparse
@@ -51,9 +51,9 @@ from forward_once_regression_multiple import (
 from sklearn.preprocessing import StandardScaler
 
 OUT_DIR = "results_comparison_forward"
-OUT_DIR_BY_MODE = {"adam": "results_comparison_adam"}  # modes not listed use OUT_DIR
+OUT_DIR_BY_MODE = {"adam_mb32": "results_comparison_adam_mb32"}  # modes not listed use OUT_DIR
 N_SEEDS = 5
-MODES = ["forward_once", "adam"]
+MODES = ["forward_once", "adam_mb32"]  # must match VALID_MODES in forward_once_regression_multiple.py
 
 # All known datasets. _load_model() looks up trained_models/ for each entry and
 # skips (with a warning) any dataset/output whose .pkl isn't present -- so this
@@ -111,13 +111,20 @@ def _mae_rmse(pred, true):
     return float(np.mean(np.abs(err))), float(np.sqrt(np.mean(err**2)))
 
 
+class _TrainerUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if module == "__main__":
+            module = "forward_once_regression_multiple"
+        return super().find_class(module, name)
+
+
 def _load_model(dname, oname, mode, seed):
     """Load a pre-trained model from disk.
 
     Args:
         dname: dataset name (e.g., "California_Housing")
         oname: output name (e.g., "MedHouseVal")
-        mode: "forward_once" or "adam" (currently only forward_once is saved)
+        mode: "forward_once" or "adam_mb32"
 
     Returns:
         Loaded model object, or None if not found
@@ -128,7 +135,7 @@ def _load_model(dname, oname, mode, seed):
         print(f"  [WARNING] Model not found: {model_path}")
         return None
     with open(model_path, "rb") as f:
-        model = pickle.load(f)
+        model = _TrainerUnpickler(f).load()
     print(f"  [LOADED] {mode} model from {model_path}")
     return model
 
@@ -139,7 +146,7 @@ def run_once(mode, model, X, y, seed, test=None):
     the training range, as in the FFR paper, arXiv:2606.03927 Table 2), not in metres.
 
     Args:
-        mode: "forward_once" or "adam"
+        mode: "forward_once" or "adam_mb32"
         model: pre-trained model object (or None to skip)
         X: input features
         y: target values
@@ -169,6 +176,9 @@ def main(args):
         dataset_filter = {name.strip() for name in args.datasets.split(",")}
 
     modes = [m.strip() for m in args.modes.split(",")]
+    unknown = set(modes) - set(MODES)
+    if unknown:
+        raise ValueError(f"unknown mode(s) {unknown}; choices: {MODES}")
 
     for dname, loader, onames in DATASETS:
         if dataset_filter and dname not in dataset_filter:

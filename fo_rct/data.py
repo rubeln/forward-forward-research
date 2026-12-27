@@ -35,8 +35,9 @@ CACHE_DIR = os.path.join(_HERE, "data_cache")
 
 
 def seed_list(n: int) -> list:
-    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
-    return [SEED + i for i in range(max(1, int(n)))]
+    """Seeds of a multi-seed run: FIRST, FIRST+1, ... (FIRST = SEED unless FF_FIRST_SEED is set, see run_all.py)."""
+    first = int(os.environ.get("FF_FIRST_SEED", SEED))
+    return [first + i for i in range(max(1, int(n)))]
 
 
 def seed_suffix(seed: int) -> str:

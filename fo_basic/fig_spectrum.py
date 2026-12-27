@@ -1,23 +1,27 @@
-"""Covariance spectrum of each hidden layer of the Adam regressor of fo_basic: trained vs. untrained.
+"""Covariance spectrum of each hidden layer of the fo_basic regressors (Adam-MB32 and Forward-Once): trained vs. untrained.
 
-Loads the trained checkpoints ``trained_models/<dname>_<oname>_adam.pkl`` (the Forward-Once checkpoints are not used) and
-forwards the standardised training split (same 80/20 split and seed as training). The data come
-from the loaders of forward_once_regression_multiple.py, the same ones the checkpoints were trained on.
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_{adam_mb32,forward_once}[_s<seed>].pkl`` and forwards
+the standardised training split of each seed (the seeded 80/20 split of that seed, as in training). Every seed
+that has a checkpoint of a method is processed: seed 42 (SEED) keeps the legacy file names, every other seed
+writes its figure with an extra ``_s<seed>`` suffix before the extension, and its rows go into summary.csv
+(column ``seed``, first column). The data come from the loaders of forward_once_regression_multiple.py, the
+same ones the checkpoints were trained on.
 
 Per hidden layer the representation handed to the next layer is centred and the eigenvalues of its
 covariance are normalised to sum to one. Adam has no normalisation and uses plain bias vectors, so
-that representation is the post-ReLU activation.
-The same network at its seeded initialisation (untrained) is drawn dotted as a reference.
+that representation is the post-ReLU activation. Forward-Once hands over its bias-normalised activity.
+The same network at the seeded initialisation of that seed (untrained) is drawn dotted as a reference.
 
 Usage (from this folder):  ../.venv/bin/python fig_spectrum.py [--datasets Diabetes,Airfoil]
-Output: ../plots/spectrum_fo_basic/<dname>_<oname>_adam.pdf and summary.csv (one row per
-        method/state/layer)
+Output: ../plots/spectrum_fo_basic/<dname>_<oname>_{adam_mb32,forward_once}[_s<seed>].pdf and summary.csv (one row
+        per seed / method / state / layer)
 """
 
 import argparse
 import csv
 import os
 import pickle
+import re
 
 import matplotlib
 
@@ -32,6 +36,7 @@ from forward_once_regression_multiple import (
     AdamRegressor,
     ForwardOnceRegressor,
     relu,
+    seed_suffix,
     uji_test,
 )
 from matplotlib.lines import Line2D
@@ -87,8 +92,21 @@ def effective_rank(lam):
     return float(np.exp(-(live * np.log(live)).sum()))
 
 
-def load_checkpoint(dname, oname, method):
-    with open(os.path.join(MODELS_DIR, f"{dname}_{oname}_{method}.pkl"), "rb") as f:
+def checkpoint_seeds(dname, oname, method):
+    """Seeds with a checkpoint ``trained_models/<tag>_<method>[_s<seed>].pkl``; the legacy name is SEED."""
+    pat = re.compile(rf"{re.escape(dname)}_{re.escape(oname)}_{re.escape(method)}(?:_s(\d+))?\.pkl")
+    if not os.path.isdir(MODELS_DIR):
+        return []
+    seeds = set()
+    for name in os.listdir(MODELS_DIR):
+        m = pat.fullmatch(name)
+        if m:
+            seeds.add(int(m.group(1)) if m.group(1) else SEED)
+    return sorted(seeds)
+
+
+def load_checkpoint(dname, oname, method, seed):
+    with open(os.path.join(MODELS_DIR, f"{dname}_{oname}_{method}{seed_suffix(seed)}.pkl"), "rb") as f:
         return pickle.load(f)
 
 
@@ -140,7 +158,13 @@ def check_representations_forward_once(model, X, raw) -> None:
 
 # method -> (checkpoint class, representation fn, check fn, figure label, output file suffix)
 METHODS = {
-    "adam": (AdamRegressor, representations_adam, check_representations_adam, "Adam-Base", "_adam"),
+    "adam_mb32": (
+        AdamRegressor,
+        representations_adam,
+        check_representations_adam,
+        "Adam-Base-MB32",
+        "_adam_mb32",
+    ),
     "forward_once": (
         ForwardOnceRegressor,
         representations_forward_once,
@@ -152,20 +176,31 @@ METHODS = {
 
 
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output for every method; return one summary row per (method, state, layer)."""
-    X_tr = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[0]
+    """Plot one dataset/output for every seed and method with a checkpoint; one summary row per (seed, method, state, layer)."""
+    tag = f"{dname}_{oname}"
+    seeds = {m: checkpoint_seeds(dname, oname, m) for m in METHODS}
+    all_seeds = sorted(set().union(*seeds.values()))
+    if not all_seeds:
+        print(f"[skip] {tag}: no checkpoints in {MODELS_DIR}/")
+        return []
+    print(f"[seeds] {tag}: " + "  ".join(f"{m}={s}" for m, s in seeds.items()))
     rows = []
-    for method in METHODS:
-        rows += run_method(method, dname, oname, X_tr)
+    for seed in all_seeds:
+        X_tr = _split_and_scale(X_all, y_all, seed, test=uji_test(dname, oname))[0]
+        for method in METHODS:
+            if seed not in seeds[method]:
+                print(f"[warn] {tag} seed {seed}: no {method} checkpoint")
+                continue
+            rows += run_method(method, dname, oname, X_tr, seed)
     return rows
 
 
-def run_method(method, dname, oname, X_tr) -> list:
-    """Plot one method on one dataset/output; return one summary row per (state, layer)."""
+def run_method(method, dname, oname, X_tr, seed) -> list:
+    """Plot one method on one dataset/output of one seed; return one summary row per (state, layer)."""
     cls, rep_fn, check_fn, label, suffix = METHODS[method]
     tag = f"{dname}_{oname}"
-    trained = load_checkpoint(dname, oname, method)
-    init = cls(X_tr.shape[1])
+    trained = load_checkpoint(dname, oname, method, seed)
+    init = cls(X_tr.shape[1], seed)
 
     spectra, raw_ranks = {}, {}
     for name, model in (("trained", trained), ("init", init)):
@@ -175,7 +210,7 @@ def run_method(method, dname, oname, X_tr) -> list:
         raw_ranks[name] = [effective_rank(spectrum(H)) for H in raw]
 
     print(
-        f"\nmethod={method}  dataset={tag}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
+        f"\nmethod={method}  dataset={tag}  seed={seed}  n_train={len(X_tr)}  in_size={X_tr.shape[1]}  "
         f"hidden={[len(lam) for lam in spectra['trained']]}"
     )
     rows = []
@@ -184,6 +219,7 @@ def run_method(method, dname, oname, X_tr) -> list:
             k90, k99 = (int(np.searchsorted(np.cumsum(lam), q)) + 1 for q in (0.90, 0.99))
             rows.append(
                 {
+                    "seed": seed,
                     "method": method,
                     "dataset": tag,
                     "state": name,
@@ -232,7 +268,7 @@ def run_method(method, dname, oname, X_tr) -> list:
     ax1.legend(handles=handles, loc="upper right", frameon=False)
     fig.tight_layout()
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}{suffix}.pdf")
+    path = os.path.join(OUT_DIR, f"{tag}{suffix}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))

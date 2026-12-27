@@ -1,7 +1,10 @@
-"""Error over layers for the Adam and Forward-Once regressors of fo_basic.
+"""Error over layers for the Adam-MB32 and Forward-Once regressors of fo_basic.
 
-Loads the trained checkpoints ``trained_models/<dname>_<oname>_{adam,forward_once}.pkl`` (no training)
-and forwards the standardised train / test split (same 80/20 split and seed as training). The
+Loads the trained checkpoints ``trained_models/<dname>_<oname>_{adam_mb32,forward_once}[_s<seed>].pkl`` (no
+training) and forwards the standardised train / test split of each seed (the seeded 80/20 split and
+standardisation of that seed, as in training). Every seed that has a checkpoint of a method is processed:
+seed 42 (SEED) keeps the legacy file names, every other seed writes its figures with an extra ``_s<seed>``
+suffix before the extension and adds its rows to summary.csv (column ``seed``, first column). The
 network has no prediction head on its hidden layers, so the error at depth l is measured with a
 linear probe: a ridge regression fitted on the training split from the (post-ReLU) activations of
 layer l to the standardised target, then evaluated on the train and the test split. The last point
@@ -13,9 +16,9 @@ dashed = test. A drop from one layer to the next means the layer made the target
 decodable; a flat or rising curve means it did not.
 
 Usage (from this folder):  ../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../plots/layer_error_fo_basic/<dname>_<oname>_<method>.pdf, collective_<method>.pdf,
-overlay_<method>.pdf and summary.csv (one row per method / layer). Every method gets its own figures;
-methods are never drawn on the same axes.
+Output: ../plots/layer_error_fo_basic/<dname>_<oname>_<method>[_s<seed>].pdf, collective_<method>[_s<seed>].pdf,
+overlay_<method>[_s<seed>].pdf and summary.csv (one row per seed / method / layer). Every method gets its own
+figures; methods are never drawn on the same axes.
 Datasets without a checkpoint of a method in trained_models/ skip that method.
 """
 
@@ -23,6 +26,7 @@ import argparse
 import csv
 import os
 import pickle
+import re
 
 import matplotlib
 
@@ -35,9 +39,10 @@ import numpy as np
 from forward_once_regression_multiple import (
     MODELS_DIR,
     SEED,
-    AdamRegressor,
+    AdamRegressor,  # noqa: F401  (resolves the adam_mb32 checkpoints when unpickled)
     ForwardOnceRegressor,
     relu,
+    seed_suffix,
     uji_test,
 )
 from matplotlib.lines import Line2D
@@ -48,7 +53,7 @@ OUT_DIR = os.path.join(
 )
 RIDGE = 1e-3  # probe ridge strength, relative to n_train (features are standardised)
 # Okabe-Ito palette, as in fig_spectrum.py
-METHODS = (("adam", "Adam-Base", "#E69F00"), ("forward_once", "FF-Base", "#0072B2"))
+METHODS = (("adam_mb32", "Adam-Base-MB32", "#E69F00"), ("forward_once", "FF-Base", "#0072B2"))
 FIG_W = 6.3
 COLLECTIVE_W = 7.0  # one grid per method, every dataset as a panel
 COLLECTIVE_COLS = 3
@@ -142,8 +147,23 @@ def probe_errors(F_tr, y_tr, F_te, y_te):
     return mse(A_tr, y_tr), mse(A_te, y_te)
 
 
-def load_checkpoint(dname, oname, mode):
-    path = os.path.join(MODELS_DIR, f"{dname}_{oname.replace(' ', '_')}_{mode}.pkl")
+def checkpoint_seeds(dname, oname, mode):
+    """Seeds with a checkpoint ``trained_models/<tag>_<mode>[_s<seed>].pkl``; the legacy name is SEED."""
+    pat = re.compile(rf"{re.escape(dname)}_{re.escape(oname.replace(' ', '_'))}_{re.escape(mode)}(?:_s(\d+))?\.pkl")
+    if not os.path.isdir(MODELS_DIR):
+        return []
+    seeds = set()
+    for name in os.listdir(MODELS_DIR):
+        m = pat.fullmatch(name)
+        if m:
+            seeds.add(int(m.group(1)) if m.group(1) else SEED)
+    return sorted(seeds)
+
+
+def load_checkpoint(dname, oname, mode, seed):
+    path = os.path.join(
+        MODELS_DIR, f"{dname}_{oname.replace(' ', '_')}_{mode}{seed_suffix(seed)}.pkl"
+    )
     if not os.path.exists(path):
         return None
     with open(path, "rb") as f:
@@ -166,6 +186,12 @@ def short_label(lab):
 
 
 def plot_collective(rows) -> None:
+    """Per seed: one grid per method with a small panel per dataset (train solid, test dashed)."""
+    for seed in dict.fromkeys(r["seed"] for r in rows):
+        plot_collective_seed([r for r in rows if r["seed"] == seed], seed)
+
+
+def plot_collective_seed(rows, seed) -> None:
     """One grid per method with a small panel per dataset (train solid, test dashed)."""
     for mode, name, color in METHODS:
         mrows = [r for r in rows if r["method"] == mode]
@@ -215,13 +241,19 @@ def plot_collective(rows) -> None:
             y=0.995,
         )
         fig.tight_layout(rect=(0, 0.03, 1, 0.95))
-        path = os.path.join(OUT_DIR, f"collective_{mode}.pdf")
+        path = os.path.join(OUT_DIR, f"collective_{mode}{seed_suffix(seed)}.pdf")
         fig.savefig(path, bbox_inches="tight")
         plt.close(fig)
         print("saved", os.path.normpath(path))
 
 
 def plot_overlay(rows) -> None:
+    """Per seed: one axis per method with every dataset as a coloured line (see plot_overlay_seed)."""
+    for seed in dict.fromkeys(r["seed"] for r in rows):
+        plot_overlay_seed([r for r in rows if r["seed"] == seed], seed)
+
+
+def plot_overlay_seed(rows, seed) -> None:
     """One axis per method with every dataset as a coloured line (train solid, test dashed).
 
     Each curve is divided by its own value at the input, so all curves start at 1 and only the
@@ -274,27 +306,39 @@ def plot_overlay(rows) -> None:
             fontsize=6.5,
         )
         fig.tight_layout()
-        path = os.path.join(OUT_DIR, f"overlay_{mode}.pdf")
+        path = os.path.join(OUT_DIR, f"overlay_{mode}{seed_suffix(seed)}.pdf")
         fig.savefig(path, bbox_inches="tight")
         plt.close(fig)
         print("saved", os.path.normpath(path))
 
 
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output, one separate figure per method; return one summary row per (method, layer)."""
+    """Plot one dataset/output for every seed that has a checkpoint; one summary row per (seed, method, layer)."""
     tag = f"{dname}_{oname}"
-    models = {m: load_checkpoint(dname, oname, m) for m, _, _ in METHODS}
-    if not any(models.values()):
+    seeds = {m: checkpoint_seeds(dname, oname, m) for m, _, _ in METHODS}
+    all_seeds = sorted(set().union(*seeds.values()))
+    if not all_seeds:
         print(f"[skip] {tag}: no checkpoints in {MODELS_DIR}/")
         return []
-    X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, SEED, test=uji_test(dname, oname))[:4]
-    print(f"\ndataset={tag}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}")
+    print(f"[seeds] {tag}: " + "  ".join(f"{m}={s}" for m, s in seeds.items()))
+    rows = []
+    for seed in all_seeds:
+        rows += run_seed(dname, oname, X_all, y_all, seed)
+    return rows
+
+
+def run_seed(dname, oname, X_all, y_all, seed) -> list:
+    """Plot one dataset/output of one seed, one separate figure per method; return one summary row per (method, layer)."""
+    tag = f"{dname}_{oname}"
+    models = {m: load_checkpoint(dname, oname, m, seed) for m, _, _ in METHODS}
+    X_tr, y_tr, X_te, y_te = _split_and_scale(X_all, y_all, seed, test=uji_test(dname, oname))[:4]
+    print(f"\ndataset={tag}  seed={seed}  n_train={len(X_tr)}  n_test={len(X_te)}  in_size={X_tr.shape[1]}")
 
     rows = []
     os.makedirs(OUT_DIR, exist_ok=True)
     for mode, name, color in METHODS:
         if models[mode] is None:
-            print(f"[warn] {tag}: no {mode} checkpoint")
+            print(f"[warn] {tag} seed {seed}: no {mode} checkpoint")
             continue
         prof = layer_profile(models[mode], X_tr, y_tr, X_te, y_te)
         n_hidden = len(prof) - 2
@@ -306,6 +350,7 @@ def run(dname, oname, X_all, y_all) -> list:
         for lab, (tr, te) in zip(labels, prof, strict=False):
             rows.append(
                 {
+                    "seed": seed,
                     "method": mode,
                     "dataset": tag,
                     "layer": lab,
@@ -325,7 +370,7 @@ def run(dname, oname, X_all, y_all) -> list:
         )
         ax.legend(frameon=False, ncol=2)
         fig.tight_layout()
-        path = os.path.join(OUT_DIR, f"{tag}_{mode}.pdf")
+        path = os.path.join(OUT_DIR, f"{tag}_{mode}{seed_suffix(seed)}.pdf")
         fig.savefig(path, bbox_inches="tight")
         plt.close(fig)
         print("saved", os.path.normpath(path))

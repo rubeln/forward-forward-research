@@ -15,4 +15,7 @@ data/
 data_cache/
 models/
 trained_models/
-plots/
+# plot / table / summary outputs (everything in plots/ except the scripts)
+plots/*
+!plots/*.py
+!plots/*.sh

@@ -8,14 +8,16 @@ variance. layer_norm subtracts the mean across units, so the all-ones direction 
 eigenvalue zero; eigenvalues below EIG_FLOOR are treated as this null direction (and any
 dead-unit directions) and are not shown on the log axis.
 
-No training happens here. Every checkpoint ``trained_models/<tag>_forward_forward.pkl`` (the model
-that train.py selected) is loaded and the fit split ``X_train`` of ``data/<tag>_ff.npz`` (the data
-the cascade was trained on) is forwarded through all of its layers with the model's own
-``_z_ctx`` / ``next_context``, so the spectra describe exactly the saved model. Layers beyond the
+No training happens here. Every checkpoint ``trained_models/<tag>_forward_forward[_s<seed>].pkl`` (the model
+that train.py selected, for every seed that has one) is loaded and the fit split ``X_train`` of the matching
+``data/<tag>_ff[_s<seed>].npz`` (the data that seed's cascade was trained on) is forwarded through all of its
+layers with the model's own ``_z_ctx`` / ``next_context``, so the spectra describe exactly the saved model. Seed
+42 (SEED) keeps the legacy names; every other seed writes its figure with an extra ``_s<seed>`` suffix and adds its
+rows to the summary (column ``seed``, first column). Layers beyond the
 selected depth k* are drawn too; k* is printed and written to the summary.
 
-Output: ``fig_rgl_spectrum_<tag>.pdf`` per dataset and ``fig_rgl_spectrum_summary.csv`` (one row per
-dataset and layer) in ../../plots/ff_residual_goodness_landscape/.
+Output: ``fig_rgl_spectrum_<tag>[_s<seed>].pdf`` per dataset and seed, and ``fig_rgl_spectrum_summary.csv`` (one row
+per seed, dataset and layer) in ../../plots/ff_residual_goodness_landscape/.
 Datasets without a checkpoint in trained_models/ or without a data file are skipped.
 
 Usage (from this folder):  ../../.venv/bin/python fig_spectrum.py [--datasets Diabetes_Progress,Airfoil_Sound_Pressure]
@@ -24,17 +26,18 @@ Without --datasets every checkpoint in trained_models/ is processed.
 
 import argparse
 import csv
-import glob
 import os
 import pickle
+import re
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import MaxNLocator
 
 # common.py puts the project directory on sys.path, so it must be imported before model
-from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, load_data, save, setup_style  # isort: skip
+from common import BLUE, FIG_W, GREEN, ORANGE, OUT_DIR, PROJECT, save, setup_style  # isort: skip
 import model as _model  # noqa: E402, F401  - required so pickle can resolve the model class
+from generate_data import SEED, seed_suffix  # noqa: E402
 from model import layer_norm  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
@@ -43,9 +46,26 @@ EIG_FLOOR = 1e-10  # normalised eigenvalues below this are numerical zeros
 COLORS = [BLUE, ORANGE, GREEN]
 
 
-def load_checkpoint(tag):
-    with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl"), "rb") as f:
+def checkpoint_seeds() -> dict:
+    """{tag: sorted seeds} over every ``trained_models/<tag>_forward_forward[_s<seed>].pkl``; the legacy name is SEED."""
+    found = {}
+    if not os.path.isdir(MODELS_DIR):
+        return found
+    pat = re.compile(rf"(.+)_{MODE}(?:_s(\d+))?\.pkl")
+    for name in os.listdir(MODELS_DIR):
+        m = pat.fullmatch(name)
+        if m:
+            found.setdefault(m.group(1), set()).add(int(m.group(2)) if m.group(2) else SEED)
+    return {tag: sorted(seeds) for tag, seeds in sorted(found.items())}
+
+
+def load_checkpoint(tag, seed):
+    with open(os.path.join(MODELS_DIR, f"{tag}_{MODE}{seed_suffix(seed)}.pkl"), "rb") as f:
         return pickle.load(f)
+
+
+def data_path(tag, seed) -> str:
+    return os.path.join(PROJECT, "data", f"{tag}_ff{seed_suffix(seed)}.npz")
 
 
 def representations(net, X):
@@ -68,16 +88,17 @@ def spectrum(R):
     return lam / lam.sum()
 
 
-def run(tag: str) -> list:
-    """Plot one dataset from its saved checkpoint; return one summary row per layer."""
-    bundle = load_checkpoint(tag)
+def run(tag: str, seed: int) -> list:
+    """Plot one dataset of one seed from its saved checkpoint; return one summary row per layer."""
+    bundle = load_checkpoint(tag, seed)
     net, active = bundle["model"], int(bundle["active_depth"])
-    X = load_data(tag)["X_train"]
+    with np.load(data_path(tag, seed)) as data:
+        X = data["X_train"]
     spectra = [spectrum(R) for R in representations(net, X)]
 
     rows = []
     print(
-        f"\ndataset={tag}  n_fit={len(X)}  in_size={X.shape[1]}  hidden={list(net.hidden)}  "
+        f"\ndataset={tag}  seed={seed}  n_fit={len(X)}  in_size={X.shape[1]}  hidden={list(net.hidden)}  "
         f"layers={len(net.layers)}  selected depth k*={active}"
     )
     for level, lam in enumerate(spectra):
@@ -87,6 +108,7 @@ def run(tag: str) -> list:
         null = len(lam) - len(live)
         rows.append(
             {
+                "seed": seed,
                 "dataset": tag,
                 "layer": level + 1,
                 "units": len(lam),
@@ -123,24 +145,22 @@ def run(tag: str) -> list:
     ax2.xaxis.set_major_locator(MaxNLocator(integer=True))
     ax2.set_title("(b) cumulative explained variance", loc="left", fontsize=9, pad=2)
     fig.tight_layout()
-    print("saved", save(fig, f"fig_rgl_spectrum_{tag}.pdf"))
+    print("saved", save(fig, f"fig_rgl_spectrum_{tag}{seed_suffix(seed)}.pdf"))
     return rows
 
 
 def main(wanted) -> None:
     setup_style()
-    tags = [
-        os.path.basename(p)[: -len(f"_{MODE}.pkl")]
-        for p in sorted(glob.glob(os.path.join(MODELS_DIR, f"*_{MODE}.pkl")))
-    ]
-    if wanted:
-        tags = [t for t in tags if t in wanted]
     rows = []
-    for tag in tags:
-        if not os.path.exists(os.path.join(PROJECT, "data", f"{tag}_ff.npz")):
-            print(f"[skip] {tag}: no data/{tag}_ff.npz (run generate_data.py)")
+    for tag, seeds in checkpoint_seeds().items():
+        if wanted and tag not in wanted:
             continue
-        rows += run(tag)
+        print(f"[seeds] {tag}: {seeds}")
+        for seed in seeds:
+            if not os.path.exists(data_path(tag, seed)):
+                print(f"[skip] {tag} seed {seed}: no {os.path.basename(data_path(tag, seed))} (run generate_data.py)")
+                continue
+            rows += run(tag, seed)
     if not rows:
         raise SystemExit(
             "nothing plotted: no matching checkpoint in trained_models/ with a data file"

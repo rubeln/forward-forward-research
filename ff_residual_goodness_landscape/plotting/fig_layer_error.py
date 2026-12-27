@@ -1,7 +1,10 @@
 """Error over layers of the Residual Goodness Landscape FF regressor (train / validation / test).
 
-Loads the checkpoint ``trained_models/<dname>_<oname>_forward_forward.pkl`` (no training) and recomputes
-the fit / validation / test split of the training run: seeded 80/20 split, validation carved from the training portion with seed SEED + 1 (as generate_data.py). The model is a residual
+Loads the checkpoints ``trained_models/<dname>_<oname>_forward_forward[_s<seed>].pkl`` (no training) and recomputes,
+for each seed that has a checkpoint, the fit / validation / test split of that seed's training run: seeded 80/20 split,
+validation carved from the training portion with seed + 1 (as generate_data.py). Seed 42 (SEED) keeps the legacy file names;
+every other seed writes its figures with an extra ``_s<seed>`` suffix before the extension and adds its rows to
+summary.csv (column ``seed``, first column). The model is a residual
 cascade whose prediction is the sum of the per-layer predictions, so the error at layer l is the
 MSE (standardised target) of the cascade truncated after layer l, via ``depth_profile``. Layer 0
 is the training-mean predictor (the mean of the training portion's target, fit and validation together),
@@ -9,8 +12,8 @@ i.e. the MSE before any layer contributed.
 The layer count the checkpoint uses at inference (chosen on the validation split) is marked.
 
 Usage (from this folder):  ../../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>.pdf, collective_<mode>.pdf,
-overlay_<mode>.pdf and summary.csv (the project directory is put on sys.path and the checkpoints are read
+Output: ../../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>[_s<seed>].pdf,
+collective_<mode>[_s<seed>].pdf, overlay_<mode>[_s<seed>].pdf and summary.csv (the project directory is put on sys.path and the checkpoints are read
 from its trained_models/, so the working directory does not matter).
 Datasets / outputs without a checkpoint in trained_models/ are skipped.
 
@@ -22,6 +25,7 @@ import argparse
 import csv
 import os
 import pickle
+import re
 
 import matplotlib
 
@@ -35,7 +39,7 @@ from matplotlib.ticker import MaxNLocator
 # so it must be imported before them
 from common import BLUE, FIG_W, GREEN, ORANGE, PROJECT, setup_style  # isort: skip
 import model as _model  # noqa: E402, F401  - required so pickle can resolve the model class
-from generate_data import DATASETS, SEED, iter_outputs, split_and_scale, uji_test  # noqa: E402
+from generate_data import DATASETS, SEED, iter_outputs, seed_suffix, split_and_scale, uji_test  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_forward"
@@ -75,18 +79,31 @@ OVERLAY_COLORS = [
 OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
 
 
-def load_checkpoint(tag: str):
-    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}.pkl")
+def checkpoint_seeds(tag: str) -> list:
+    """Seeds with a checkpoint ``trained_models/<tag>_forward_forward[_s<seed>].pkl``; the legacy name is SEED."""
+    if not os.path.isdir(MODELS_DIR):
+        return []
+    pat = re.compile(rf"{re.escape(tag)}_{MODE}(?:_s(\d+))?\.pkl")
+    seeds = set()
+    for name in os.listdir(MODELS_DIR):
+        m = pat.fullmatch(name)
+        if m:
+            seeds.add(int(m.group(1)) if m.group(1) else SEED)
+    return sorted(seeds)
+
+
+def load_checkpoint(tag: str, seed: int):
+    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}{seed_suffix(seed)}.pkl")
     if not os.path.exists(path):
         return None
     with open(path, "rb") as f:
         return pickle.load(f)
 
 
-def fit_val_test(X, y, test=None) -> dict:
-    """The fit / validation / test split of the training run (standardised data)."""
-    X_tr, y_tr, X_te, y_te = split_and_scale(X, y, SEED, test=test)[:4]
-    rng = np.random.default_rng(SEED + 1)
+def fit_val_test(X, y, seed: int, test=None) -> dict:
+    """The fit / validation / test split of the training run of ``seed`` (standardised data)."""
+    X_tr, y_tr, X_te, y_te = split_and_scale(X, y, seed, test=test)[:4]
+    rng = np.random.default_rng(seed + 1)
     order = rng.permutation(len(X_tr))
     n_val = max(1, int(len(X_tr) * VAL_FRACTION))
     return {
@@ -97,17 +114,31 @@ def fit_val_test(X, y, test=None) -> dict:
 
 
 def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output; return one summary row per (split, layer)."""
+    """Plot one dataset/output for every seed with a checkpoint; one summary row per (seed, split, layer)."""
     tag = f"{dname}_{oname.replace(' ', '_')}"
-    bundle = load_checkpoint(tag)
+    seeds = checkpoint_seeds(tag)
+    if not seeds:
+        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}[_s<seed>].pkl")
+        return []
+    print(f"[seeds] {tag}: {seeds}")
+    rows = []
+    for seed in seeds:
+        rows += run_seed(dname, oname, X_all, y_all, seed)
+    return rows
+
+
+def run_seed(dname, oname, X_all, y_all, seed) -> list:
+    """Plot one dataset/output of one seed; return one summary row per (split, layer)."""
+    tag = f"{dname}_{oname.replace(' ', '_')}"
+    bundle = load_checkpoint(tag, seed)
     if bundle is None:
-        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}.pkl")
+        print(f"[skip] {tag} seed {seed}: no checkpoint {MODELS_DIR}/{tag}_{MODE}{seed_suffix(seed)}.pkl")
         return []
     net, active = bundle["model"], int(bundle["active_depth"])
-    splits = fit_val_test(X_all, y_all, test=uji_test(dname, oname))
+    splits = fit_val_test(X_all, y_all, seed, test=uji_test(dname, oname))
     n_layers = len(net.layers)
     print(
-        f"\ndataset={tag}  "
+        f"\ndataset={tag}  seed={seed}  "
         + "  ".join(f"n_{k}={len(v[0])}" for k, v in splits.items())
         + f"  layers={n_layers}  active depth={active}"
     )
@@ -124,6 +155,7 @@ def run(dname, oname, X_all, y_all) -> list:
         for layer, v in enumerate(mse):
             rows.append(
                 {
+                    "seed": seed,
                     "method": MODE,
                     "dataset": tag,
                     "split": name,
@@ -141,7 +173,7 @@ def run(dname, oname, X_all, y_all) -> list:
     ax.legend(frameon=False, loc="lower left")
     fig.tight_layout()
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}.pdf")
+    path = os.path.join(OUT_DIR, f"{tag}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
@@ -149,6 +181,12 @@ def run(dname, oname, X_all, y_all) -> list:
 
 
 def plot_overview(rows) -> None:
+    """Per seed: see plot_overview_seed."""
+    for seed in dict.fromkeys(r["seed"] for r in rows):
+        plot_overview_seed([r for r in rows if r["seed"] == seed], seed)
+
+
+def plot_overview_seed(rows, seed) -> None:
     """Two overviews over all datasets. Collective: one panel per dataset with its absolute MSE per layer.
     Overlay: every dataset on one axis, relative to its own layer-0 error (the training mean), so each
     curve starts at 1 and only the slope / shape is compared (fit solid, test dashed)."""
@@ -189,7 +227,7 @@ def plot_overview(rows) -> None:
         f"{TITLE}: error over layers, all datasets ($k=0$: training mean)", fontsize=9, y=0.995
     )
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
-    path = os.path.join(OUT_DIR, f"collective_{MODE}.pdf")
+    path = os.path.join(OUT_DIR, f"collective_{MODE}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
@@ -225,7 +263,7 @@ def plot_overview(rows) -> None:
         handles, labels, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=6.5
     )
     fig.tight_layout()
-    path = os.path.join(OUT_DIR, f"overlay_{MODE}.pdf")
+    path = os.path.join(OUT_DIR, f"overlay_{MODE}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))

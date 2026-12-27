@@ -9,11 +9,14 @@ after de-normalising back to the original target scale.  Seed ``SEED`` is the
 base run (``<tag>_forward_forward.pkl``); further seeds use ``..._s<seed>.pkl``.
 
 Output: ``results/<Dataset>_<Target>_metrics_forward_forward.csv`` with one row
-per seed plus a ``mean`` and a ``std`` row (sample std over the seeds).
+per seed plus a ``mean`` and a ``std`` row (sample std over the seeds).  With
+``--variant`` / ``--no-val-split`` the controls are evaluated instead and written
+to ``..._metrics_forward_forward_<variant>[_noval].csv``.
 
 Usage:
     python3 predict.py
     python3 predict.py --seeds 5 --datasets Diabetes,Airfoil
+    python3 predict.py --seeds 3 --variant noskip
 """
 
 from __future__ import annotations
@@ -33,16 +36,16 @@ from generate_data import (
     split_and_scale,
     uji_test,
 )
+from model import VARIANTS, variant_mode
 
 MODELS_DIR = "trained_models"
 OUT_DIR = "results"
-MODE = "forward_forward"  # model file-name suffix (matches train.py)
-SAVE_MODE = "forward_forward"  # metrics suffix expected by compare_algorithms.py
+MODE = "forward_forward"  # model file-name suffix of the main method (matches train.py); controls: variant_mode()
 N_SEEDS = 5
 
 
-def load_model(tag: str, seed: int):
-    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}{seed_suffix(seed)}.pkl")
+def load_model(tag: str, seed: int, mode: str = MODE):
+    path = os.path.join(MODELS_DIR, f"{tag}_{mode}{seed_suffix(seed)}.pkl")
     if not os.path.exists(path):
         print(f"  [WARNING] Model not found: {path}")
         return None
@@ -67,6 +70,9 @@ def evaluate(net, X, y, seed: int, test=None):
 def main(args) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
     wanted = {d.strip() for d in args.datasets.split(",")} if args.datasets else None
+    # model files and metrics files share the suffix (the main method keeps ``forward_forward``, which is what
+    # compare_algorithms.py expects; controls write ``forward_forward_<variant>[_noval]`` and are not picked up there)
+    mode = variant_mode(args.variant, not args.no_val_split)
 
     for dname, loader, onames in DATASETS:
         if wanted and dname not in wanted:
@@ -78,24 +84,24 @@ def main(args) -> None:
             tag = f"{dname}_{oname.replace(' ', '_')}"
             rows, seeds = [], []
             for seed in seed_list(args.seeds):
-                net = load_model(tag, seed)
+                net = load_model(tag, seed, mode)
                 if net is None:
                     continue
                 mae, rmse = evaluate(net, X, y, seed, test=uji_test(dname, oname))
-                print(f"  [{MODE}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
+                print(f"  [{mode}] {tag} seed {seed}: MAE={mae:.4f}  RMSE={rmse:.4f}")
                 rows.append((mae, rmse))
                 seeds.append(seed)
             if not rows:
-                print(f"  [{MODE}] {tag}: SKIPPED (no model found)")
+                print(f"  [{mode}] {tag}: SKIPPED (no model found)")
                 continue
 
             df = pd.DataFrame(rows, columns=["MAE", "RMSE"], index=seeds)
             df.loc["mean"] = df.iloc[: len(rows)].mean()
             df.loc["std"] = df.iloc[: len(rows)].std(ddof=1) if len(rows) > 1 else np.nan
-            path = os.path.join(OUT_DIR, f"{tag}_metrics_{SAVE_MODE}.csv")
+            path = os.path.join(OUT_DIR, f"{tag}_metrics_{mode}.csv")
             df.to_csv(path, index=True, index_label="index")
             print(
-                f"  [{MODE}] Metrics saved to {path} "
+                f"  [{mode}] Metrics saved to {path} "
                 f"(n={len(rows)}, mean MAE={df.loc['mean', 'MAE']:.4f}, "
                 f"mean RMSE={df.loc['mean', 'RMSE']:.4f})"
             )
@@ -118,6 +124,18 @@ def parse_args():
         type=str,
         default=None,
         help="comma-separated subset of dataset names (default: all)",
+    )
+    ap.add_argument(
+        "--variant",
+        choices=sorted(VARIANTS),
+        default="rgl",
+        help="which trained variant to evaluate (see train.py --variant)",
+    )
+    ap.add_argument(
+        "--no-val-split",
+        dest="no_val_split",
+        action="store_true",
+        help="evaluate the models trained with train.py --no-val-split",
     )
     return ap.parse_args()
 

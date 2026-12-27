@@ -17,7 +17,11 @@ Architecture (same for Forward-Once and Adam):
     input -> 64 -> 32 -> 16 -> 1  (ReLU hidden layers, linear output)
 
 Forward-Once: exactly the same goodness learning rule as in forward_once_california.py
-Adam:         standard backpropagation with the Adam optimizer (lr=1e-3)
+Adam:         standard backpropagation with the Adam optimizer (lr=1e-3), online (one sample per update)
+Adam (B=32):  control ``adam_mb32`` ("Adam-Base-MB32"): the same network, loss (0.5 * squared error), learning rate,
+              epochs and per-epoch shuffling as ``adam``, but one update per mini-batch of 32 samples (mean gradient).
+              It tells whether the outlier seeds of the online ``adam`` (batch size 1) are a batch-size artifact.
+              Not part of the default ``--modes``; train it with ``--modes adam_mb32``.
 
 Plots:  results_plots/<dataset>_<output>_mse.png
         (Forward-Once train/test vs. Adam train/test over 200 episodes)
@@ -51,8 +55,9 @@ SEED = 42
 
 
 def seed_list(n: int) -> list:
-    """Seeds of a multi-seed run: SEED, SEED+1, ... (SEED itself is the legacy single run)."""
-    return [SEED + i for i in range(max(1, int(n)))]
+    """Seeds of a multi-seed run: FIRST, FIRST+1, ... (FIRST = SEED unless FF_FIRST_SEED is set, see run_all.py)."""
+    first = int(os.environ.get("FF_FIRST_SEED", SEED))
+    return [first + i for i in range(max(1, int(n)))]
 
 
 def seed_suffix(seed: int) -> str:
@@ -73,6 +78,7 @@ GRAD_CLIP = 1.0
 ADAM_LR = 1e-3
 B1, B2 = 0.9, 0.999
 EPS_ADAM = 1e-8
+ADAM_MB_BATCH = 32  # batch size of the ``adam_mb32`` control (everything else identical to ``adam``)
 
 OUT_DIR = "results_plots"
 MODELS_DIR = "trained_models"  # Directory to save the final-epoch models
@@ -113,8 +119,13 @@ def uji_test(dname: str, oname: str):
     return X, Y[:, ["Longitude", "Latitude"].index(oname)]
 
 
-VALID_MODES = ("forward_once", "adam")  # "adam"
-MODES = list(VALID_MODES)  # default: train both; override via --modes
+VALID_MODES = ("forward_once", "adam_mb32")
+MODES = ["forward_once", "adam_mb32"]  # default: the two main methods; ``adam_mb32`` is an opt-in control (--modes)
+MODE_LABELS = {
+    "forward_once": "Forward-Once",
+    "adam": "Adam",
+    "adam_mb32": f"Adam (B={ADAM_MB_BATCH})",
+}
 
 
 # ─── Helper functions ────────────────────────────────────────────────────────
@@ -208,7 +219,8 @@ class AdamRegressor:
     Same architecture as ForwardOnceRegressor:
       in_size -> 64 -> 32 -> 16 -> 1  (ReLU hidden layers, linear output)
     No L2 normalization, no bias-as-neuron – classic b vectors.
-    Online training (1 sample per update), t counts across all steps.
+    Online training (1 sample per update), t counts across all steps.  ``train_batch`` / ``predict_batch`` add the
+    mini-batch variant used by the ``adam_mb32`` control (same parameters, same Adam, same loss).
     """
 
     def __init__(self, in_size: int, seed: int = SEED):
@@ -254,20 +266,56 @@ class AdamRegressor:
                 delta = delta @ self.W[layer].T
                 delta *= (zs[layer - 1] > 0).astype(np.float64)  # ReLU'
 
-            # Adam moment estimates
-            t = self.t
-            self.mW[layer] = B1 * self.mW[layer] + (1 - B1) * dW
-            self.vW[layer] = B2 * self.vW[layer] + (1 - B2) * dW**2
-            self.mb[layer] = B1 * self.mb[layer] + (1 - B1) * db
-            self.vb[layer] = B2 * self.vb[layer] + (1 - B2) * db**2
-            # Bias correction
-            mWh = self.mW[layer] / (1.0 - B1**t)
-            vWh = self.vW[layer] / (1.0 - B2**t)
-            mbh = self.mb[layer] / (1.0 - B1**t)
-            vbh = self.vb[layer] / (1.0 - B2**t)
-            # Parameter update
-            self.W[layer] -= ADAM_LR * mWh / (np.sqrt(vWh) + EPS_ADAM)
-            self.b[layer] -= ADAM_LR * mbh / (np.sqrt(vbh) + EPS_ADAM)
+            self._adam_update(layer, dW, db)
+
+    def _adam_update(self, layer: int, dW: np.ndarray, db: np.ndarray):
+        """One Adam step of layer ``layer`` (``self.t`` has already been incremented for this update)."""
+        t = self.t
+        # Adam moment estimates
+        self.mW[layer] = B1 * self.mW[layer] + (1 - B1) * dW
+        self.vW[layer] = B2 * self.vW[layer] + (1 - B2) * dW**2
+        self.mb[layer] = B1 * self.mb[layer] + (1 - B1) * db
+        self.vb[layer] = B2 * self.vb[layer] + (1 - B2) * db**2
+        # Bias correction
+        mWh = self.mW[layer] / (1.0 - B1**t)
+        vWh = self.vW[layer] / (1.0 - B2**t)
+        mbh = self.mb[layer] / (1.0 - B1**t)
+        vbh = self.vb[layer] / (1.0 - B2**t)
+        # Parameter update
+        self.W[layer] -= ADAM_LR * mWh / (np.sqrt(vWh) + EPS_ADAM)
+        self.b[layer] -= ADAM_LR * mbh / (np.sqrt(vbh) + EPS_ADAM)
+
+    # ── mini-batch variant (``adam_mb32`` control) ──────────────────────────
+
+    def predict_batch(self, X: np.ndarray) -> np.ndarray:
+        """Vectorised ``predict`` for a matrix of samples (same weights, same arithmetic per row)."""
+        h = X
+        for layer in range(self.nl):
+            z = h @ self.W[layer] + self.b[layer]
+            h = relu(z) if layer < self.nl - 1 else z
+        return h[:, 0]
+
+    def train_batch(self, X: np.ndarray, y_true: np.ndarray):
+        """One Adam update on a mini-batch: loss = mean over the batch of 0.5*(y_pred-y)^2, i.e. the mean of the
+        per-sample gradients of ``train_sample``.  With a batch of one row it is identical to ``train_sample``."""
+        m = len(X)
+        acts, zs = [X], []
+        h = X
+        for layer in range(self.nl):
+            z = h @ self.W[layer] + self.b[layer]
+            zs.append(z)
+            h = relu(z) if layer < self.nl - 1 else z  # last layer: linear
+            acts.append(h)
+        self.t += 1
+        delta = (h[:, 0] - np.asarray(y_true, dtype=np.float64))[:, None] / m  # (m, 1)
+
+        for layer in reversed(range(self.nl)):
+            dW = acts[layer].T @ delta  # (fan_in, fan_out): batch sum of the per-sample gradients / m
+            db = delta.sum(axis=0)
+            if layer > 0:
+                delta = delta @ self.W[layer].T
+                delta *= (zs[layer - 1] > 0).astype(np.float64)  # ReLU'
+            self._adam_update(layer, dW, db)
 
 
 # ─── Synthetic fallback ──────────────────────────────────────────────────
@@ -533,6 +581,24 @@ def _probe(model, x: np.ndarray, y: float) -> dict:
     }
 
 
+def _probe_batch(model, X_b: np.ndarray, y_b: np.ndarray, x1: np.ndarray, X_rem=None, y_rem=None) -> dict:
+    """Like ``_probe`` for the mini-batch Adam control: FLOPs/peak memory of one update on a full batch (and, if the
+    epoch ends with a smaller batch, on that remainder) and of one single-sample inference, all on copies."""
+    step = lambda m, a, b: m.train_batch(a, b)  # noqa: E731
+    infer = lambda m, a: m.predict(a)  # noqa: E731
+    out = {
+        "step": count_flops(step, model, X_b, y_b),
+        "infer": count_flops(infer, model, x1),
+        "peak": {
+            "train_step": peak_bytes(step, model, X_b, y_b),
+            "inference": peak_bytes(infer, model, x1),
+        },
+    }
+    if X_rem is not None and len(X_rem):
+        out["step_rem"] = count_flops(step, model, X_rem, y_rem)
+    return out
+
+
 # ─── Training & Plotting ─────────────────────────────────────────────────────
 
 
@@ -540,7 +606,7 @@ def run_experiment(
     X: np.ndarray, y: np.ndarray, dname: str, oname: str, modes=MODES, seed: int = SEED
 ):
     """
-    Trains the models selected in `modes` ("forward_once", "adam", or both)
+    Trains the models selected in `modes` ("forward_once", "adam", "adam_mb32" or any combination)
     for MAX_EP episodes each on one dataset and saves a comparison PNG plot.
     """
     unknown = set(modes) - set(VALID_MODES)
@@ -577,7 +643,7 @@ def run_experiment(
 
     fo_tr_hist, fo_te_hist = [], []
     ad_tr_hist, ad_te_hist = [], []
-
+    mb_tr_hist, mb_te_hist = [], []
     # ── Forward-Once ──────────────────────────────────────────────────────
     if "forward_once" in modes:
         fo = ForwardOnceRegressor(in_sz, seed)
@@ -610,7 +676,12 @@ def run_experiment(
                 fo,
                 inference=probe_fo["infer"],
                 peak=probe_fo["peak"],
-                extra={"epochs_run": MAX_EP, "n_updates": MAX_EP * len(X_tr), "batch_size": 1},
+                extra={
+                    "epochs_run": MAX_EP,
+                    "n_updates": MAX_EP * len(X_tr),
+                    "update_steps": MAX_EP * len(X_tr),
+                    "batch_size": 1,
+                },
             )
 
     # ── Adam ──────────────────────────────────────────────────────────────
@@ -643,7 +714,63 @@ def run_experiment(
                 ad,
                 inference=probe_ad["infer"],
                 peak=probe_ad["peak"],
-                extra={"epochs_run": MAX_EP, "n_updates": MAX_EP * len(X_tr), "batch_size": 1},
+                extra={
+                    "epochs_run": MAX_EP,
+                    "n_updates": MAX_EP * len(X_tr),
+                    "update_steps": MAX_EP * len(X_tr),
+                    "batch_size": 1,
+                },
+            )
+
+    # ── Adam, mini-batch control (B = ADAM_MB_BATCH) ──────────────────────
+    # Same network / initialisation / loss / lr / epochs / per-epoch permutation as the online Adam above; the only
+    # change is one update per mini-batch (mean gradient) instead of one per sample.  Every sample is used in every
+    # epoch: the last batch of an epoch is smaller if n_train is not a multiple of the batch size.
+    if "adam_mb32" in modes:
+        mb = AdamRegressor(in_sz, seed)
+        rng_mb = np.random.default_rng(seed + 1)  # same permutations as the online Adam
+        n_tr, bsz = len(X_tr), ADAM_MB_BATCH
+        n_full, rem = divmod(n_tr, bsz)
+        steps_per_epoch = n_full + (1 if rem else 0)
+
+        print(f"\n  [Adam B={bsz}] {tag}  ({steps_per_epoch} updates / epoch)")
+        perf_mb = PerfRun(
+            PROJECT, dname, oname, "adam_mb32", arch, data=(X_tr, y_trs, X_te, y_tes)
+        )
+        probe_mb = _probe_batch(
+            mb, X_tr[:bsz], y_trs[:bsz], X_tr[0], X_tr[n_full * bsz :], y_trs[n_full * bsz :]
+        )
+        for ep in range(1, MAX_EP + 1):
+            perm = rng_mb.permutation(n_tr)
+            for start in range(0, n_tr, bsz):
+                idx = perm[start : start + bsz]
+                mb.train_batch(X_tr[idx], y_trs[idx])
+            pt = mb.predict_batch(X_tr)  # same arithmetic as predict(), vectorised
+            pv = mb.predict_batch(X_te)
+            perf_mb.add("train", probe_mb["step"], n_full)
+            if rem:
+                perf_mb.add("train", probe_mb["step_rem"], 1)
+            perf_mb.add("eval", probe_mb["infer"], len(X_tr) + len(X_te))
+            perf_mb.end_epoch(ep)
+            mb_tr_hist.append(float(np.mean((pt - y_trs) ** 2)))
+            mb_te_hist.append(float(np.mean((pv - y_tes) ** 2)))
+            if ep == 1 or ep % 50 == 0:
+                print(
+                    f"    ep {ep:>3d}/{MAX_EP}  |  Train={mb_tr_hist[-1]:.4f}"
+                    f"  Test={mb_te_hist[-1]:.4f}"
+                )
+        print(f"  -> Adam B={bsz} final epoch {MAX_EP}/{MAX_EP}  (Test MSE={mb_te_hist[-1]:.4f})")
+        if seed == SEED:
+            perf_mb.finish(
+                mb,
+                inference=probe_mb["infer"],
+                peak=probe_mb["peak"],
+                extra={
+                    "epochs_run": MAX_EP,
+                    "n_updates": MAX_EP * steps_per_epoch,
+                    "update_steps": MAX_EP * steps_per_epoch,
+                    "batch_size": bsz,
+                },
             )
 
     # ── Plot (only the trained mode(s)) ───────────────────────────────────
@@ -651,7 +778,7 @@ def run_experiment(
     eps = list(range(1, MAX_EP + 1))
 
     fig, ax = plt.subplots(figsize=(10, 5))
-    title = " vs. ".join("Forward-Once" if m == "forward_once" else "Adam" for m in modes)
+    title = " vs. ".join(MODE_LABELS[m] for m in modes)
     fig.suptitle(f"{title}  –  {dname}  ({oname})", fontsize=13, fontweight="bold")
 
     info_lines = []
@@ -663,7 +790,14 @@ def run_experiment(
         ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8, label="Adam  Train")
         ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--", label="Adam  Test")
         info_lines.append(f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
-
+    if "adam_mb32" in modes:
+        ax.plot(eps, mb_tr_hist, color="#06d6a0", lw=1.8, label=f"Adam B={ADAM_MB_BATCH}  Train")
+        ax.plot(
+            eps, mb_te_hist, color="#06d6a0", lw=1.8, ls="--", label=f"Adam B={ADAM_MB_BATCH}  Test"
+        )
+        info_lines.append(
+            f"Adam B={ADAM_MB_BATCH} final  Train={mb_tr_hist[-1]:.4f}  Test={mb_te_hist[-1]:.4f}"
+        )
     ax.set_xlabel("Episode", fontsize=11)
     ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
     ax.set_title(f"MSE over {MAX_EP} episodes  |  Architecture: {arch}", fontsize=10)
@@ -682,7 +816,9 @@ def run_experiment(
 
     plt.tight_layout()
     safe_oname = oname.replace(" ", "_")
-    fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse{seed_suffix(seed)}.png")
+    # a run with the mini-batch control alone must not overwrite the plot of the two main methods
+    plot_tag = "_adam_mb32" if set(modes) == {"adam_mb32"} else ""
+    fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse{plot_tag}{seed_suffix(seed)}.png")
     fig.savefig(fname, dpi=150)
     plt.close()
     print(f"\n  -> Plot saved: {fname}")
@@ -702,6 +838,14 @@ def run_experiment(
         with open(ad_path, "wb") as f:
             pickle.dump(ad, f)
         print(f"  -> Adam model saved: {ad_path}")
+
+    if "adam_mb32" in modes:
+        mb_path = os.path.join(
+            MODELS_DIR, f"{dname}_{safe_oname}_adam_mb32{seed_suffix(seed)}.pkl"
+        )
+        with open(mb_path, "wb") as f:
+            pickle.dump(mb, f)
+        print(f"  -> Adam B={ADAM_MB_BATCH} model saved: {mb_path}")
 
 
 # ─── Main program ───────────────────────────────────────────────────────────
@@ -730,8 +874,16 @@ def main(args):
         ("California_Housing", load_california_housing, ["MedHouseVal"]),
         ("Appliances_Energy", load_appliances_energy, ["Appliances"]),
         ("Machine_Tool_Wear", load_machine_tool_wear, ["Vb"]),
-        # ("UJIIndoorLoc",      load_uji_indoor_loc,    ["Longitude", "Latitude"]),
     ]
+    # UJIIndoorLoc is not part of the default run (as before) but can be selected with --datasets UJIIndoorLoc
+    OPT_IN_DATASETS = [("UJIIndoorLoc", load_uji_indoor_loc, ["Longitude", "Latitude"])]
+    if args.datasets:
+        wanted = {d.strip() for d in args.datasets.split(",")}
+        pool = DATASETS + OPT_IN_DATASETS
+        unknown_ds = wanted - {name for name, _, _ in pool}
+        if unknown_ds:
+            raise ValueError(f"unknown dataset(s) {sorted(unknown_ds)}; choices: {[n for n, _, _ in pool]}")
+        DATASETS = [d for d in pool if d[0] in wanted]
 
     print("=" * 62)
     print("  Forward-Once vs. Adam – Regression Benchmark")
@@ -741,7 +893,9 @@ def main(args):
     if "forward_once" in modes:
         print(f"  FO  lr_fo={LR_FO}  lr_out={LR_OUT}")
     if "adam" in modes:
-        print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}")
+        print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}  (online, batch 1)")
+    if "adam_mb32" in modes:
+        print(f"  Adam lr={ADAM_LR}  b1={B1}  b2={B2}  (mini-batch control, batch {ADAM_MB_BATCH})")
     print(f"  Output      : {OUT_DIR}/")
     print("=" * 62)
 
@@ -775,9 +929,16 @@ def add_arguments():
     ap.add_argument(
         "--seeds",
         type=int,
-        default=1,
+        default=5,
         help="number of seeds (SEED, SEED+1, ...), each retrained from scratch on "
-        "its own split (default: 1 = only the base seed)",
+        "its own split (default: 5 = seeds 42..46)",
+    )
+    ap.add_argument(
+        "--datasets",
+        type=str,
+        default=None,
+        help="comma-separated subset of dataset names (default: all except UJIIndoorLoc, "
+        "which has to be asked for explicitly)",
     )
     ap.add_argument(
         "--modes",

@@ -65,6 +65,27 @@ The layer's prediction is the goodness-weighted mean over the grid,
 the layers before it currently leave unexplained, ``r_{l+1} = r_l - readout_l``,
 computed online from the same forward pass as the layer's update.  Inference
 uses all layers.
+
+Ablation switches (bridge controls, see ``VARIANTS``)
+-----------------------------------------------------
+Both are off in the main method (``residual=True, skip=True``) and exist only to
+find out which of the two ingredients is responsible for the gain over a plain
+local goodness classifier:
+
+* ``skip=False`` (**RGL-NoSkip**): for ``l > 0`` the layer context is the previous
+  layer's LayerNorm output only, ``u_l = h_{l-1}``; the raw input ``x`` is no longer
+  concatenated, so the layer's fan-in is ``hidden[l-1] + n_bumps`` and
+  ``ctx_dim(l)`` adapts.  Residual cascade targets stay active.
+* ``residual=False`` (**RGL-NoResidual**): every layer is trained on the original
+  target, ``t_l = y`` for all ``l``, instead of ``t_l = t_{l-1} - readout_{l-1}``.
+  Candidate grid (from the quantile range of ``y``), population code (K bumps),
+  ``n_grid``, LayerNorm context, skip connections, Adam and mini-batches are
+  unchanged.  Because every layer now predicts ``y`` itself, summing the layer
+  readouts would count ``y`` ``L`` times; the network output is therefore the
+  **mean of the layer readouts** (``noresidual_readout="mean"``, default; an
+  ensemble of the ``L`` depth-wise predictions).  ``noresidual_readout="last"``
+  uses the final layer's readout ``r_L`` only.  ``depth_profile`` truncates the
+  same way (mean of the first ``l`` readouts, or the ``l``-th readout).
 """
 
 from __future__ import annotations
@@ -73,6 +94,22 @@ import numpy as np
 
 EPS = 1e-8
 RANGE_QUANTILE = 0.001  # candidate range = [q, 1 - q] quantiles of the residual
+
+# name of every model variant -> (residual cascade targets, input skip connections)
+VARIANTS = {
+    "rgl": (True, True),  # the main method
+    "noresidual": (False, True),  # RGL-NoResidual
+    "noskip": (True, False),  # RGL-NoSkip
+}
+NORESIDUAL_READOUTS = ("mean", "last")
+
+
+def variant_mode(variant: str = "rgl", use_val_split: bool = True) -> str:
+    """File-name suffix ("mode") of a run: ``forward_forward`` for the main method, ``forward_forward_<variant>`` for
+    the ablations and ``..._noval`` when the validation holdout is not carved out (fit set = whole training portion)."""
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; choices: {sorted(VARIANTS)}")
+    return "forward_forward" + ("" if variant == "rgl" else f"_{variant}") + ("" if use_val_split else "_noval")
 
 
 def layer_norm(a: np.ndarray) -> np.ndarray:
@@ -141,6 +178,11 @@ class _FFLayer:
 
 
 class ResidualGoodnessFF:
+    # class-level defaults so that checkpoints pickled before the ablation switches existed still load as the main method
+    residual = True
+    skip = True
+    noresidual_readout = "mean"
+
     def __init__(
         self,
         in_size: int,
@@ -149,12 +191,20 @@ class ResidualGoodnessFF:
         n_grid: int = 41,
         sharpness: float = 4.0,
         seed: int = 42,
+        residual: bool = True,
+        skip: bool = True,
+        noresidual_readout: str = "mean",
     ):
+        if noresidual_readout not in NORESIDUAL_READOUTS:
+            raise ValueError(f"noresidual_readout must be one of {NORESIDUAL_READOUTS}")
         self.in_size = int(in_size)
         self.hidden = tuple(hidden)
         self.n_bumps = int(n_bumps)
         self.n_grid = int(n_grid)
         self.sharpness = float(sharpness)
+        self.residual = bool(residual)  # False: every layer is trained on y (RGL-NoResidual)
+        self.skip = bool(skip)  # False: layers > 0 see only the previous layer, not x (RGL-NoSkip)
+        self.noresidual_readout = noresidual_readout
         self.rng = np.random.default_rng(seed)
         self.layers: list[_FFLayer] = []
         self.active_depth = 0
@@ -162,7 +212,9 @@ class ResidualGoodnessFF:
     # ── structure ───────────────────────────────────────────────────────────
 
     def ctx_dim(self, level: int) -> int:
-        return self.in_size if level == 0 else self.hidden[level - 1] + self.in_size
+        if level == 0:
+            return self.in_size
+        return self.hidden[level - 1] + (self.in_size if self.skip else 0)
 
     def add_layer(self, target: np.ndarray) -> _FFLayer:
         """Append the next cascade layer, its candidate grid fitted to the given residual."""
@@ -209,10 +261,15 @@ class ResidualGoodnessFF:
         """Pre-activation without any candidate value (the candidate slot is zero)."""
         return ctx @ layer.W[: layer.ctx_dim]
 
-    @staticmethod
-    def next_context(z_ctx: np.ndarray, X: np.ndarray) -> np.ndarray:
-        """Representation handed to the next layer: candidate-free, plus the skip connection."""
-        return np.concatenate((layer_norm(np.maximum(0.0, z_ctx)), X), axis=1)
+    def next_context(self, z_ctx: np.ndarray, X: np.ndarray) -> np.ndarray:
+        """Representation handed to the next layer: candidate-free, plus the skip connection (unless ``skip=False``)."""
+        h = layer_norm(np.maximum(0.0, z_ctx))
+        return np.concatenate((h, X), axis=1) if self.skip else h
+
+    def next_target(self, target: np.ndarray, p: np.ndarray, layer: _FFLayer) -> np.ndarray:
+        """Target of the next layer given this layer's distribution ``p`` over its grid: what is left unexplained
+        (residual cascade), or the unchanged original target ``y`` when ``residual=False``."""
+        return target - p @ layer.grid if self.residual else target
 
     # ── local training of the layers ────────────────────────────────────────
 
@@ -253,7 +310,7 @@ class ResidualGoodnessFF:
         for level, layer in enumerate(self.layers):
             loss, grad_W, p, z_ctx = self._forward_step(layer, ctx, layer.nearest(target))
             if level + 1 < len(self.layers):
-                next_target = target - p @ layer.grid
+                next_target = self.next_target(target, p, layer)
                 next_ctx = self.next_context(z_ctx, X_b)
             layer.W += layer.opt.delta(grad_W, lr)
             losses.append(loss)
@@ -296,9 +353,12 @@ class ResidualGoodnessFF:
         return self.candidate_probs(level, z_ctx) @ self.layers[level].grid
 
     def advance(self, level: int, ctx: np.ndarray, residual: np.ndarray, X: np.ndarray):
-        """Subtract layer ``level``'s readout from the residual and build the next layer's context."""
+        """Next layer's target and context: subtract layer ``level``'s readout from the residual (unchanged target
+        ``y`` when ``residual=False``, so its readout is not even needed) and build the next layer's context."""
         z_ctx = self._z_ctx(self.layers[level], ctx)
-        return residual - self.readout(level, z_ctx), self.next_context(z_ctx, X)
+        if self.residual:
+            residual = residual - self.readout(level, z_ctx)
+        return residual, self.next_context(z_ctx, X)
 
     # ── inference ───────────────────────────────────────────────────────────
 
@@ -313,14 +373,30 @@ class ResidualGoodnessFF:
                 ctx = self.next_context(z_ctx, X)
         return out
 
+    def cumulative_predictions(self, per_layer: list) -> np.ndarray:
+        """Network output when the cascade is truncated after layer 1, 2, ..., L; shape (L, n).
+
+        Main method / NoSkip: the sum of the layer readouts (each one predicts what the layers below leave over).
+        NoResidual (every readout predicts ``y``): the mean of the first ``l`` readouts, or just the ``l``-th one
+        with ``noresidual_readout="last"``."""
+        stacked = np.asarray(per_layer)
+        if self.residual:
+            return np.cumsum(stacked, axis=0)
+        if self.noresidual_readout == "last":
+            return stacked
+        return np.cumsum(stacked, axis=0) / np.arange(1, len(stacked) + 1)[:, None]
+
     def predict(self, X: np.ndarray) -> np.ndarray:
-        return np.sum(self._cascade(X, self.active_depth), axis=0)
+        per_layer = self._cascade(X, self.active_depth)
+        if self.residual:
+            return np.sum(per_layer, axis=0)
+        return self.cumulative_predictions(per_layer)[-1]
 
     def depth_profile(self, X: np.ndarray, y: np.ndarray) -> np.ndarray:
         """MSE of the cascade truncated after each layer."""
         return np.array(
             [
                 float(np.mean((pred - y) ** 2))
-                for pred in np.cumsum(self._cascade(X, len(self.layers)), axis=0)
+                for pred in self.cumulative_predictions(self._cascade(X, len(self.layers)))
             ]
         )

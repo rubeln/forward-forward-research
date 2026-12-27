@@ -110,7 +110,12 @@ def train_one(X, y, dname: str, oname: str, cfg, seed: int = SEED) -> dict:
             model,
             inference=infer,
             peak=peak,
-            extra={"epochs_run": cfg.epochs, "n_updates": cfg.epochs * n, "batch_size": 1},
+            extra={
+                "epochs_run": cfg.epochs,
+                "n_updates": cfg.epochs * n,
+                "update_steps": cfg.epochs * n,
+                "batch_size": 1,
+            },
         )
 
     return {
