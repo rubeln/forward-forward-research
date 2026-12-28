@@ -9,11 +9,13 @@ Pipelines (``--projects`` selects them by name, default = the three main methods
 
   main       fo_rct, ff_residual_goodness_landscape (RGL), fo_basic  (generate -> train -> predict)
   controls   fo_basic_mb32       Adam-Base with mini-batches of 32 (``fo_basic`` ``--modes adam_mb32``)
-             rgl_noval           FF-RGL fitted on the whole 80 % training portion (``--no-val-split``)
+             rgl_val             FF-RGL with a validation holdout carved out of the training portion (``--val-split``);
+                                 the main RGL and the ablations below fit on the whole 80 % training portion
              rgl_noresidual      RGL-NoResidual: every layer trained on y, output = mean of the layer readouts
              rgl_noskip          RGL-NoSkip: layers > 1 without the raw input
+             rgl_noresidual_noskip  RGL-NoResidual-NoSkip: both of the above at once
   analysis   export             plots/export_summary.py  -> plots/summary/ (all methods, all common seeds)
-             tables             plots/make_summary_tables.py (main table, Adam batch size, RGL fit set, RGL bridge)
+             tables             plots/make_summary_tables/make_summary_tables.py (main table, Adam batch size, RGL fit set, RGL bridge)
 
 ``--include-controls`` adds the controls and the analysis pipelines to the selection.  The controls reuse the RGL data
 files of the main pipeline (``generate_data.py``); they write their own files and never overwrite the main results.
@@ -48,7 +50,6 @@ ALL_DATASETS = (
     "California_Housing,Diabetes,Energy_Efficiency,Superconductivity,Concrete,Airfoil,"
     "Wine_Quality,Bike_Sharing,Auto_MPG,Appliances_Energy,Machine_Tool_Wear,UJIIndoorLoc"
 )
-SMALL_DATASETS = "Diabetes,Auto_MPG,Energy_Efficiency,Concrete"
 
 
 @dataclass
@@ -60,9 +61,8 @@ class Step:
     stage: str = "train"  # generate | train | predict | analysis
 
 
-def build_pipelines(noval_scope: str, noresidual_readout: str) -> dict:
+def build_pipelines(noresidual_readout: str) -> dict:
     """name -> (group, [Step]) ; the order of this dict is the order of execution."""
-    noval_ds = ALL_DATASETS if noval_scope == "all" else SMALL_DATASETS
     return {
         "fo_rct": ("main", [Step("fo_rct", "train.py"), Step("fo_rct", "predict.py", stage="predict")]),
         RGL: (
@@ -91,11 +91,11 @@ def build_pipelines(noval_scope: str, noresidual_readout: str) -> dict:
                 Step("fo_basic", "predict.py", ["--modes", "adam_mb32"], stage="predict"),
             ],
         ),
-        "rgl_noval": (
+        "rgl_val": (
             "control",
             [
-                Step(RGL, "train.py", ["--no-val-split", "--datasets", noval_ds]),
-                Step(RGL, "predict.py", ["--no-val-split", "--datasets", noval_ds], stage="predict"),
+                Step(RGL, "train.py", ["--val-split", "--datasets", ALL_DATASETS]),
+                Step(RGL, "predict.py", ["--val-split", "--datasets", ALL_DATASETS], stage="predict"),
             ],
         ),
         "rgl_noresidual": (
@@ -116,6 +116,24 @@ def build_pipelines(noval_scope: str, noresidual_readout: str) -> dict:
                 Step(RGL, "predict.py", ["--variant", "noskip"], stage="predict"),
             ],
         ),
+        "rgl_noresidual_noskip": (
+            "control",
+            [
+                Step(
+                    RGL,
+                    "train.py",
+                    [
+                        "--variant",
+                        "noresidual_noskip",
+                        "--noresidual-readout",
+                        noresidual_readout,
+                        "--datasets",
+                        ALL_DATASETS,
+                    ],
+                ),
+                Step(RGL, "predict.py", ["--variant", "noresidual_noskip"], stage="predict"),
+            ],
+        ),
         "export": (
             "analysis",
             [Step(".", "plots/export_summary.py", seeds=False, stage="analysis")],
@@ -123,32 +141,39 @@ def build_pipelines(noval_scope: str, noresidual_readout: str) -> dict:
         "tables": (
             "analysis",
             [
-                Step(".", "plots/make_summary_tables.py", ["--ref", "FF-Base", "--tag", "all"], False, "analysis"),
+                Step(".", "plots/make_summary_tables/make_summary_tables.py", ["--ref", "FF-Base", "--tag", "all"], False, "analysis"),
                 Step(
                     ".",
-                    "plots/make_summary_tables.py",
+                    "plots/make_summary_tables/make_summary_tables.py",
                     ["--methods", "Adam-Base,Adam-Base-MB32", "--ref", "Adam-Base", "--tag", "adam_batch"],
                     False,
                     "analysis",
                 ),
                 Step(
                     ".",
-                    "plots/make_summary_tables.py",
+                    "plots/make_summary_tables/make_summary_tables.py",
                     [
                         "--methods",
-                        "Adam-Base,FF-Base,FF-RCT,FF-RGL,FF-RGL-NoVal",
+                        "Adam-Base,FF-Base,FF-RCT,FF-RGL,FF-RGL-Val",
                         "--ref",
                         "FF-RGL",
                         "--tag",
-                        "rgl_noval",
+                        "rgl_val",
                     ],
                     False,
                     "analysis",
                 ),
                 Step(
                     ".",
-                    "plots/make_summary_tables.py",
-                    ["--methods", "FF-RGL,FF-RGL-NoResidual,FF-RGL-NoSkip", "--ref", "FF-RGL", "--tag", "rgl_bridge"],
+                    "plots/make_summary_tables/make_summary_tables.py",
+                    [
+                        "--methods",
+                        "FF-RGL,FF-RGL-NoResidual,FF-RGL-NoSkip,FF-RGL-NoResidual-NoSkip",
+                        "--ref",
+                        "FF-RGL",
+                        "--tag",
+                        "rgl_bridge",
+                    ],
                     False,
                     "analysis",
                 ),
@@ -190,16 +215,10 @@ def main() -> int:
         help="reuse the existing data/ files (they must have been generated with at least --seeds seeds)",
     )
     ap.add_argument(
-        "--noval-scope",
-        choices=("small", "all"),
-        default="small",
-        help="datasets of rgl_noval: small (Diabetes, Auto_MPG, Energy_Efficiency, Concrete) or all (default: small)",
-    )
-    ap.add_argument(
         "--noresidual-readout",
         choices=("mean", "last"),
         default="mean",
-        help="readout of rgl_noresidual: mean of the layer readouts (default) or the last layer's",
+        help="readout of rgl_noresidual and rgl_noresidual_noskip: mean of the layer readouts (default) or the last layer's",
     )
     ap.add_argument("--dry-run", action="store_true", help="only print what would run")
     args = ap.parse_args()
@@ -210,7 +229,7 @@ def main() -> int:
     if args.first_seed != SEED:
         print(f"Seeds: {args.first_seed}..{args.first_seed + args.seeds - 1} (FF_FIRST_SEED={args.first_seed})")
 
-    pipelines = build_pipelines(args.noval_scope, args.noresidual_readout)
+    pipelines = build_pipelines(args.noresidual_readout)
     main_names = [n for n, (g, _) in pipelines.items() if g == "main"]
     if args.projects:
         wanted = [p.strip() for p in args.projects.split(",")]

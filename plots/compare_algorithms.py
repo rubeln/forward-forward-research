@@ -11,7 +11,7 @@ A *project* is one variant of a project directory:
                              ``results_comparison_adam_mb32/*_metrics_adam_mb32.csv``, ``mode == adam_mb32``
   <dir>_forward_noresidual   RGL-NoResidual: ``*_metrics_forward_forward_noresidual.csv``
   <dir>_forward_noskip       RGL-NoSkip: ``*_metrics_forward_forward_noskip.csv``
-  <dir>_forward_noval        RGL-NoVal (fit on the whole 80 % training portion): ``*_metrics_forward_forward_noval.csv``
+  <dir>_forward_noresidual_noskip   RGL-NoResidual-NoSkip: ``*_metrics_forward_forward_noresidual_noskip.csv``
 
 Output (one row per dataset/target, one column group per project, empty cell = no data):
 
@@ -19,9 +19,12 @@ Output (one row per dataset/target, one column group per project, empty cell = n
   comparison_flops.csv    <project>_total_flops, <project>_inference_flops_per_sample
   comparison_memory.csv   <project>_model_state_bytes, <project>_peak_train_step_bytes
 
-Seeds: the mean is taken over the fixed seeds 42..46 (``--seeds``), the same for every column.  An entry (project /
-dataset / target) that lacks one of them gets an empty cell and is reported, so no column silently averages other seeds.
-The per-seed rows of the metrics files are used, not their mean row.
+Seeds: the error columns are the mean over the seeds 42..46 (``--seeds``) that each entry (project / dataset / target)
+actually has, so a method that was trained with only one, two or three seeds still gets its column.  The seeds that
+were used are printed per project; entries whose seeds differ from the requested ones are therefore averaged over
+fewer seeds than the others.  ``--common-seeds`` restricts every project of a dataset / target to the seeds that all
+of them share (a strict same-seed comparison, possibly with fewer seeds).  An entry without any usable seed gets an
+empty cell and is reported.  The per-seed rows of the metrics files are used, not their mean row.
 
 Sources: ``<dir>/<results dir>/<Dataset>_<Target>_metrics_<mode>.csv`` and ``<dir>/performance/performance_summary.csv``.
 
@@ -44,7 +47,7 @@ FORWARD_VARIANTS = {
     "forward_once": "forward_once",
     "forward_forward_noresidual": "forward_noresidual",
     "forward_forward_noskip": "forward_noskip",
-    "forward_forward_noval": "forward_noval",
+    "forward_forward_noresidual_noskip": "forward_noresidual_noskip",
 }
 SEEDS = (42, 43, 44, 45, 46)  # seeds averaged in the error table
 # adam-type modes -> their results dir (metrics suffix = mode) and variant name (Adam-Base = the B=32 variant)
@@ -73,14 +76,14 @@ PROJECT_ORDER = (
     # controls
     "ff_residual_goodness_landscape_forward_noresidual",
     "ff_residual_goodness_landscape_forward_noskip",
-    "ff_residual_goodness_landscape_forward_noval",
+    "ff_residual_goodness_landscape_forward_noresidual_noskip",
 )
 VARIANT_ORDER = (
     "forward",
     "forward_once",
     "forward_noresidual",
     "forward_noskip",
-    "forward_noval",
+    "forward_noresidual_noskip",
     "adam_base",
 )
 
@@ -156,18 +159,19 @@ def collect_metrics(d: Path) -> dict:
     return out
 
 
-def mean_over_seeds(per_tag: dict, seeds: list) -> dict:
-    """{tag: {"MAE": mean, "RMSE": mean}} over the given seeds (entries lacking one of them are left out)."""
-    out = {}
-    if not seeds:
-        return out
+def mean_over_seeds(per_tag: dict, seeds_for) -> tuple:
+    """({tag: {"MAE": mean, "RMSE": mean}}, {tag: [seeds used]}); ``seeds_for(tag)`` lists the wanted seeds of a tag.
+    Per tag the mean is over those of them that the entry has; tags without any are left out."""
+    out, used = {}, {}
     for tag, rows in per_tag.items():
-        if all(s in rows for s in seeds):
+        use = [s for s in seeds_for(tag) if s in rows]
+        if use:
+            used[tag] = use
             out[tag] = {
-                "MAE": sum(rows[s]["MAE"] for s in seeds) / len(seeds),
-                "RMSE": sum(rows[s]["RMSE"] for s in seeds) / len(seeds),
+                "MAE": sum(rows[s]["MAE"] for s in use) / len(use),
+                "RMSE": sum(rows[s]["RMSE"] for s in use) / len(use),
             }
-    return out
+    return out, used
 
 
 def collect_performance(d: Path) -> dict:
@@ -214,7 +218,12 @@ def main() -> None:
         type=int,
         nargs="+",
         default=list(SEEDS),
-        help="seeds averaged in the error table (default: 42 43 44 45 46)",
+        help="seeds averaged in the error table (default: 42 43 44 45 46); an entry is averaged over those it has",
+    )
+    ap.add_argument(
+        "--common-seeds",
+        action="store_true",
+        help="per dataset / target, average every project over the seeds that all projects with data share",
     )
     ap.add_argument(
         "--out-dir",
@@ -237,12 +246,19 @@ def main() -> None:
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     seeds = sorted(set(args.seeds))
-    print(f"seeds used for the error columns: {seeds}")
-    metrics = {name: mean_over_seeds(per_tag, seeds) for name, per_tag in raw.items()}
+    print(f"seeds requested for the error columns: {seeds}" + ("  (--common-seeds)" if args.common_seeds else ""))
+
+    def seeds_for(tag: str) -> list:
+        if not args.common_seeds:
+            return seeds
+        shared = [set(per_tag[tag]) for per_tag in raw.values() if tag in per_tag]
+        return sorted(set(seeds).intersection(*shared)) if shared else []
+
+    metrics, used = {}, {}
     for name, per_tag in raw.items():
-        for tag, rows in sorted(per_tag.items()):
-            if missing := [s for s in seeds if s not in rows]:
-                print(f"  WARNING {name} {tag}: seeds {missing} missing -> left empty")
+        metrics[name], used[name] = mean_over_seeds(per_tag, seeds_for)
+        for tag in sorted(set(per_tag) - set(metrics[name])):
+            print(f"  WARNING {name} {tag}: none of the requested seeds available -> left empty")
 
     projects.sort(
         key=lambda name: PROJECT_ORDER.index(name) if name in PROJECT_ORDER else len(PROJECT_ORDER)
@@ -254,6 +270,12 @@ def main() -> None:
             f"  {name:<50s} metrics: {len(metrics[name]):>2d} datasets   "
             f"performance: {len(perf[name]):>2d} datasets"
         )
+        counts = {}
+        for tag_seeds in used[name].values():
+            counts[tuple(tag_seeds)] = counts.get(tuple(tag_seeds), 0) + 1
+        for tag_seeds, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+            flag = "" if list(tag_seeds) == seeds else "   <- fewer than requested"
+            print(f"      error mean over seeds {list(tag_seeds)}: {n} datasets{flag}")
 
     tags = sorted({t for name in projects for t in (*metrics[name], *perf[name])}, key=split_tag)
     print("\nWritten:")

@@ -46,7 +46,7 @@ METHODS = [
     ("layer_error_fo_basic", "forward_once", "FF-Base", "probe"),
     ("layer_error_fo_rct", "fo_rct", "FF-RCT", "cascade"),
     ("layer_error_ff_residual_goodness_landscape", "forward_forward", "FF-RGL", "cascade"),
-    ("layer_error_fo_basic", "adam_mb32", "Adam-Base-MB32", "probe"),
+    ("layer_error_fo_basic", "adam_mb32", "Adam-Base", "probe"),
 ]
 # Diverging blue <-> red around ratio 1 on a log scale (dataviz palette: blue 700 / 400, neutral gray, red;
 # the dark red end is not part of the palette). Cells outside [1/CLIP, CLIP] are drawn at the end colour, hatched.

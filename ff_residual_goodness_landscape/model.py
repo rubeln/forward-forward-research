@@ -86,6 +86,9 @@ local goodness classifier:
   ensemble of the ``L`` depth-wise predictions).  ``noresidual_readout="last"``
   uses the final layer's readout ``r_L`` only.  ``depth_profile`` truncates the
   same way (mean of the first ``l`` readouts, or the ``l``-th readout).
+* ``residual=False, skip=False`` (**RGL-NoResidual-NoSkip**): both of the above at once.  Every layer is trained on
+  ``y`` and sees only the previous layer's LayerNorm output (``ctx_dim(l) = hidden[l-1]``); the network output is the
+  same mean of the layer readouts as in RGL-NoResidual.
 """
 
 from __future__ import annotations
@@ -100,16 +103,22 @@ VARIANTS = {
     "rgl": (True, True),  # the main method
     "noresidual": (False, True),  # RGL-NoResidual
     "noskip": (True, False),  # RGL-NoSkip
+    "noresidual_noskip": (False, False),  # RGL-NoResidual-NoSkip: both ablations at once
 }
 NORESIDUAL_READOUTS = ("mean", "last")
 
 
-def variant_mode(variant: str = "rgl", use_val_split: bool = True) -> str:
+def variant_mode(variant: str = "rgl", use_val_split: bool = False) -> str:
     """File-name suffix ("mode") of a run: ``forward_forward`` for the main method, ``forward_forward_<variant>`` for
-    the ablations and ``..._noval`` when the validation holdout is not carved out (fit set = whole training portion)."""
+    the ablations.  All of them fit on the whole 80 % training portion; ``..._val`` marks the control in which a
+    validation holdout is carved out of it first (fit set = training portion minus the holdout)."""
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant {variant!r}; choices: {sorted(VARIANTS)}")
-    return "forward_forward" + ("" if variant == "rgl" else f"_{variant}") + ("" if use_val_split else "_noval")
+    return (
+        "forward_forward"
+        + ("" if variant == "rgl" else f"_{variant}")
+        + ("_val" if use_val_split else "")
+    )
 
 
 def layer_norm(a: np.ndarray) -> np.ndarray:

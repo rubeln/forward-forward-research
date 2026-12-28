@@ -10,8 +10,8 @@ base run (``<tag>_forward_forward.pkl``); further seeds use ``..._s<seed>.pkl``.
 
 Output: ``results/<Dataset>_<Target>_metrics_forward_forward.csv`` with one row
 per seed plus a ``mean`` and a ``std`` row (sample std over the seeds).  With
-``--variant`` / ``--no-val-split`` the controls are evaluated instead and written
-to ``..._metrics_forward_forward_<variant>[_noval].csv``.
+``--variant`` / ``--val-split`` the controls are evaluated instead and written
+to ``..._metrics_forward_forward[_<variant>][_val].csv``.
 
 Usage:
     python3 predict.py
@@ -71,8 +71,8 @@ def main(args) -> None:
     os.makedirs(OUT_DIR, exist_ok=True)
     wanted = {d.strip() for d in args.datasets.split(",")} if args.datasets else None
     # model files and metrics files share the suffix (the main method keeps ``forward_forward``, which is what
-    # compare_algorithms.py expects; controls write ``forward_forward_<variant>[_noval]`` and are not picked up there)
-    mode = variant_mode(args.variant, not args.no_val_split)
+    # compare_algorithms.py expects; controls write ``forward_forward[_<variant>][_val]``)
+    mode = variant_mode(args.variant, args.val_split)
 
     for dname, loader, onames in DATASETS:
         if wanted and dname not in wanted:
@@ -132,10 +132,10 @@ def parse_args():
         help="which trained variant to evaluate (see train.py --variant)",
     )
     ap.add_argument(
-        "--no-val-split",
-        dest="no_val_split",
+        "--val-split",
+        dest="val_split",
         action="store_true",
-        help="evaluate the models trained with train.py --no-val-split",
+        help="evaluate the models trained with train.py --val-split (validation holdout control)",
     )
     return ap.parse_args()
 

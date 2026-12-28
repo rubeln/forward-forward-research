@@ -1,4 +1,14 @@
 seed,method,dataset,layer,train_mse,test_mse
+42,adam_mb32,California_Housing_MedHouseVal,input,0.39037,0.39908
+42,adam_mb32,California_Housing_MedHouseVal,layer 1,0.26835,0.26786
+42,adam_mb32,California_Housing_MedHouseVal,layer 2,0.22382,0.24643
+42,adam_mb32,California_Housing_MedHouseVal,layer 3,0.1326,0.21317
+42,adam_mb32,California_Housing_MedHouseVal,output,0.13489,0.21109
+42,forward_once,California_Housing_MedHouseVal,input,0.39037,0.39908
+42,forward_once,California_Housing_MedHouseVal,layer 1,0.27478,0.27988
+42,forward_once,California_Housing_MedHouseVal,layer 2,0.28879,0.29293
+42,forward_once,California_Housing_MedHouseVal,layer 3,0.29269,0.29662
+42,forward_once,California_Housing_MedHouseVal,output,0.29271,0.29824
 43,adam_mb32,California_Housing_MedHouseVal,input,0.38877,0.4088
 43,adam_mb32,California_Housing_MedHouseVal,layer 1,0.26411,0.27985
 43,adam_mb32,California_Housing_MedHouseVal,layer 2,0.24548,0.27433
@@ -30,15 +40,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,California_Housing_MedHouseVal,layer 3,0.285,0.28801
 45,forward_once,California_Housing_MedHouseVal,output,0.28302,0.28738
 46,adam_mb32,California_Housing_MedHouseVal,input,0.39403,0.39716
-46,adam_mb32,California_Housing_MedHouseVal,layer 1,0.26765,0.2746
-46,adam_mb32,California_Housing_MedHouseVal,layer 2,0.22818,0.23842
-46,adam_mb32,California_Housing_MedHouseVal,layer 3,0.1505,0.14985
-46,adam_mb32,California_Housing_MedHouseVal,output,0.15216,0.15168
+46,adam_mb32,California_Housing_MedHouseVal,layer 1,0.26999,0.29176
+46,adam_mb32,California_Housing_MedHouseVal,layer 2,0.27529,0.29917
+46,adam_mb32,California_Housing_MedHouseVal,layer 3,0.12955,0.20817
+46,adam_mb32,California_Housing_MedHouseVal,output,0.13889,0.22044
 46,forward_once,California_Housing_MedHouseVal,input,0.39403,0.39716
-46,forward_once,California_Housing_MedHouseVal,layer 1,0.27784,0.29387
-46,forward_once,California_Housing_MedHouseVal,layer 2,0.27516,0.37224
-46,forward_once,California_Housing_MedHouseVal,layer 3,0.28912,0.30128
-46,forward_once,California_Housing_MedHouseVal,output,0.29121,0.30456
+46,forward_once,California_Housing_MedHouseVal,layer 1,0.27853,0.29151
+46,forward_once,California_Housing_MedHouseVal,layer 2,0.28348,0.29449
+46,forward_once,California_Housing_MedHouseVal,layer 3,0.28945,0.30234
+46,forward_once,California_Housing_MedHouseVal,output,0.28517,0.2979
+42,adam_mb32,Diabetes_Progress,input,0.45548,0.58825
+42,adam_mb32,Diabetes_Progress,layer 1,0.33878,0.65688
+42,adam_mb32,Diabetes_Progress,layer 2,0.36443,0.59015
+42,adam_mb32,Diabetes_Progress,layer 3,0.15251,0.37207
+42,adam_mb32,Diabetes_Progress,output,0.17384,0.40984
+42,forward_once,Diabetes_Progress,input,0.45548,0.58825
+42,forward_once,Diabetes_Progress,layer 1,0.38848,0.57926
+42,forward_once,Diabetes_Progress,layer 2,0.43362,0.65427
+42,forward_once,Diabetes_Progress,layer 3,0.49408,0.60104
+42,forward_once,Diabetes_Progress,output,0.5277,0.66107
 43,adam_mb32,Diabetes_Progress,input,0.49656,0.3922
 43,adam_mb32,Diabetes_Progress,layer 1,0.40425,0.36771
 43,adam_mb32,Diabetes_Progress,layer 2,0.33783,0.49799
@@ -79,6 +99,16 @@ seed,method,dataset,layer,train_mse,test_mse
 46,forward_once,Diabetes_Progress,layer 2,0.43812,0.61362
 46,forward_once,Diabetes_Progress,layer 3,0.52097,0.53887
 46,forward_once,Diabetes_Progress,output,0.54903,0.51878
+42,adam_mb32,Energy_Efficiency_Heating_Load,input,0.0832,0.08571
+42,adam_mb32,Energy_Efficiency_Heating_Load,layer 1,0.03891,0.05057
+42,adam_mb32,Energy_Efficiency_Heating_Load,layer 2,0.02261,0.02441
+42,adam_mb32,Energy_Efficiency_Heating_Load,layer 3,0.00235,0.00266
+42,adam_mb32,Energy_Efficiency_Heating_Load,output,0.00372,0.00333
+42,forward_once,Energy_Efficiency_Heating_Load,input,0.0832,0.08571
+42,forward_once,Energy_Efficiency_Heating_Load,layer 1,0.05354,0.06657
+42,forward_once,Energy_Efficiency_Heating_Load,layer 2,0.08178,0.08289
+42,forward_once,Energy_Efficiency_Heating_Load,layer 3,0.12993,0.11414
+42,forward_once,Energy_Efficiency_Heating_Load,output,0.14866,0.13143
 43,adam_mb32,Energy_Efficiency_Heating_Load,input,0.08494,0.08439
 43,adam_mb32,Energy_Efficiency_Heating_Load,layer 1,0.04544,0.04437
 43,adam_mb32,Energy_Efficiency_Heating_Load,layer 2,0.032,0.0423
@@ -119,6 +149,16 @@ seed,method,dataset,layer,train_mse,test_mse
 46,forward_once,Energy_Efficiency_Heating_Load,layer 2,0.09484,0.08825
 46,forward_once,Energy_Efficiency_Heating_Load,layer 3,0.1139,0.09597
 46,forward_once,Energy_Efficiency_Heating_Load,output,0.14973,0.10494
+42,adam_mb32,Energy_Efficiency_Cooling_Load,input,0.11358,0.0971
+42,adam_mb32,Energy_Efficiency_Cooling_Load,layer 1,0.06716,0.071
+42,adam_mb32,Energy_Efficiency_Cooling_Load,layer 2,0.04138,0.04956
+42,adam_mb32,Energy_Efficiency_Cooling_Load,layer 3,0.0122,0.01003
+42,adam_mb32,Energy_Efficiency_Cooling_Load,output,0.01351,0.01049
+42,forward_once,Energy_Efficiency_Cooling_Load,input,0.11358,0.0971
+42,forward_once,Energy_Efficiency_Cooling_Load,layer 1,0.09313,0.08779
+42,forward_once,Energy_Efficiency_Cooling_Load,layer 2,0.112,0.1052
+42,forward_once,Energy_Efficiency_Cooling_Load,layer 3,0.12499,0.10007
+42,forward_once,Energy_Efficiency_Cooling_Load,output,0.12559,0.10125
 43,adam_mb32,Energy_Efficiency_Cooling_Load,input,0.11582,0.10806
 43,adam_mb32,Energy_Efficiency_Cooling_Load,layer 1,0.07102,0.07883
 43,adam_mb32,Energy_Efficiency_Cooling_Load,layer 2,0.05899,0.08582
@@ -159,6 +199,16 @@ seed,method,dataset,layer,train_mse,test_mse
 46,forward_once,Energy_Efficiency_Cooling_Load,layer 2,0.11027,0.10671
 46,forward_once,Energy_Efficiency_Cooling_Load,layer 3,0.12282,0.11608
 46,forward_once,Energy_Efficiency_Cooling_Load,output,0.12547,0.1119
+42,adam_mb32,Superconductivity_Critical_Temp,input,0.26713,0.25724
+42,adam_mb32,Superconductivity_Critical_Temp,layer 1,0.26149,0.25913
+42,adam_mb32,Superconductivity_Critical_Temp,layer 2,0.166,0.17625
+42,adam_mb32,Superconductivity_Critical_Temp,layer 3,0.06258,0.08816
+42,adam_mb32,Superconductivity_Critical_Temp,output,0.06427,0.09061
+42,forward_once,Superconductivity_Critical_Temp,input,0.26713,0.25724
+42,forward_once,Superconductivity_Critical_Temp,layer 1,0.25901,0.24746
+42,forward_once,Superconductivity_Critical_Temp,layer 2,0.45488,0.44397
+42,forward_once,Superconductivity_Critical_Temp,layer 3,0.48371,0.47439
+42,forward_once,Superconductivity_Critical_Temp,output,0.506,0.49351
 43,adam_mb32,Superconductivity_Critical_Temp,input,0.26929,0.2688
 43,adam_mb32,Superconductivity_Critical_Temp,layer 1,0.25778,0.26908
 43,adam_mb32,Superconductivity_Critical_Temp,layer 2,0.15343,0.17091
@@ -190,15 +240,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Superconductivity_Critical_Temp,layer 3,0.48173,0.48029
 45,forward_once,Superconductivity_Critical_Temp,output,0.4824,0.48174
 46,adam_mb32,Superconductivity_Critical_Temp,input,0.26469,0.27384
-46,adam_mb32,Superconductivity_Critical_Temp,layer 1,0.26175,0.26368
-46,adam_mb32,Superconductivity_Critical_Temp,layer 2,0.16764,0.17276
-46,adam_mb32,Superconductivity_Critical_Temp,layer 3,0.06842,0.06655
-46,adam_mb32,Superconductivity_Critical_Temp,output,0.07012,0.06898
+46,adam_mb32,Superconductivity_Critical_Temp,layer 1,0.27507,0.27693
+46,adam_mb32,Superconductivity_Critical_Temp,layer 2,0.27464,0.29193
+46,adam_mb32,Superconductivity_Critical_Temp,layer 3,0.05817,0.10036
+46,adam_mb32,Superconductivity_Critical_Temp,output,0.06014,0.10385
 46,forward_once,Superconductivity_Critical_Temp,input,0.26469,0.27384
 46,forward_once,Superconductivity_Critical_Temp,layer 1,0.24654,0.25316
 46,forward_once,Superconductivity_Critical_Temp,layer 2,0.44502,0.46014
 46,forward_once,Superconductivity_Critical_Temp,layer 3,0.45873,0.47351
 46,forward_once,Superconductivity_Critical_Temp,output,0.48633,0.50192
+42,adam_mb32,Concrete_Compressive_Strength,input,0.39401,0.33442
+42,adam_mb32,Concrete_Compressive_Strength,layer 1,0.12695,0.1079
+42,adam_mb32,Concrete_Compressive_Strength,layer 2,0.13699,0.14702
+42,adam_mb32,Concrete_Compressive_Strength,layer 3,0.01906,0.08685
+42,adam_mb32,Concrete_Compressive_Strength,output,0.02169,0.09043
+42,forward_once,Concrete_Compressive_Strength,input,0.39401,0.33442
+42,forward_once,Concrete_Compressive_Strength,layer 1,0.18469,0.15403
+42,forward_once,Concrete_Compressive_Strength,layer 2,0.28502,0.27597
+42,forward_once,Concrete_Compressive_Strength,layer 3,0.33111,0.30289
+42,forward_once,Concrete_Compressive_Strength,output,0.3543,0.33082
 43,adam_mb32,Concrete_Compressive_Strength,input,0.37177,0.39883
 43,adam_mb32,Concrete_Compressive_Strength,layer 1,0.12847,0.13608
 43,adam_mb32,Concrete_Compressive_Strength,layer 2,0.11159,0.18724
@@ -230,15 +290,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Concrete_Compressive_Strength,layer 3,0.29149,0.36913
 45,forward_once,Concrete_Compressive_Strength,output,0.30768,0.37313
 46,adam_mb32,Concrete_Compressive_Strength,input,0.37723,0.42431
-46,adam_mb32,Concrete_Compressive_Strength,layer 1,0.11998,0.14477
-46,adam_mb32,Concrete_Compressive_Strength,layer 2,0.13656,0.1501
-46,adam_mb32,Concrete_Compressive_Strength,layer 3,0.03494,0.03357
-46,adam_mb32,Concrete_Compressive_Strength,output,0.03747,0.03495
+46,adam_mb32,Concrete_Compressive_Strength,layer 1,0.13528,0.15947
+46,adam_mb32,Concrete_Compressive_Strength,layer 2,0.12582,0.17062
+46,adam_mb32,Concrete_Compressive_Strength,layer 3,0.01682,0.10099
+46,adam_mb32,Concrete_Compressive_Strength,output,0.01804,0.09646
 46,forward_once,Concrete_Compressive_Strength,input,0.37723,0.42431
 46,forward_once,Concrete_Compressive_Strength,layer 1,0.17176,0.23519
 46,forward_once,Concrete_Compressive_Strength,layer 2,0.26064,0.31697
 46,forward_once,Concrete_Compressive_Strength,layer 3,0.29159,0.32375
 46,forward_once,Concrete_Compressive_Strength,output,0.29936,0.31309
+42,adam_mb32,Airfoil_Sound_Pressure,input,0.48104,0.50567
+42,adam_mb32,Airfoil_Sound_Pressure,layer 1,0.22272,0.24291
+42,adam_mb32,Airfoil_Sound_Pressure,layer 2,0.14573,0.1503
+42,adam_mb32,Airfoil_Sound_Pressure,layer 3,0.01954,0.06785
+42,adam_mb32,Airfoil_Sound_Pressure,output,0.02259,0.06855
+42,forward_once,Airfoil_Sound_Pressure,input,0.48104,0.50567
+42,forward_once,Airfoil_Sound_Pressure,layer 1,0.29172,0.33613
+42,forward_once,Airfoil_Sound_Pressure,layer 2,0.3715,0.39921
+42,forward_once,Airfoil_Sound_Pressure,layer 3,0.45783,0.49076
+42,forward_once,Airfoil_Sound_Pressure,output,0.51545,0.54283
 43,adam_mb32,Airfoil_Sound_Pressure,input,0.45997,0.54687
 43,adam_mb32,Airfoil_Sound_Pressure,layer 1,0.18912,0.20915
 43,adam_mb32,Airfoil_Sound_Pressure,layer 2,0.12932,0.159
@@ -270,15 +340,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Airfoil_Sound_Pressure,layer 3,0.41383,0.48525
 45,forward_once,Airfoil_Sound_Pressure,output,0.45506,0.51692
 46,adam_mb32,Airfoil_Sound_Pressure,input,0.46742,0.55094
-46,adam_mb32,Airfoil_Sound_Pressure,layer 1,0.22113,0.25493
-46,adam_mb32,Airfoil_Sound_Pressure,layer 2,0.14497,0.16845
-46,adam_mb32,Airfoil_Sound_Pressure,layer 3,0.03529,0.03738
-46,adam_mb32,Airfoil_Sound_Pressure,output,0.04566,0.04545
+46,adam_mb32,Airfoil_Sound_Pressure,layer 1,0.18899,0.20408
+46,adam_mb32,Airfoil_Sound_Pressure,layer 2,0.1799,0.22022
+46,adam_mb32,Airfoil_Sound_Pressure,layer 3,0.02462,0.05894
+46,adam_mb32,Airfoil_Sound_Pressure,output,0.02644,0.0599
 46,forward_once,Airfoil_Sound_Pressure,input,0.46742,0.55094
 46,forward_once,Airfoil_Sound_Pressure,layer 1,0.26418,0.31179
 46,forward_once,Airfoil_Sound_Pressure,layer 2,0.35831,0.41892
 46,forward_once,Airfoil_Sound_Pressure,layer 3,0.44507,0.48449
 46,forward_once,Airfoil_Sound_Pressure,output,0.45663,0.49859
+42,adam_mb32,Wine_Quality_Quality,input,0.63573,0.60575
+42,adam_mb32,Wine_Quality_Quality,layer 1,0.55144,0.58516
+42,adam_mb32,Wine_Quality_Quality,layer 2,0.44006,0.71483
+42,adam_mb32,Wine_Quality_Quality,layer 3,0.0452,0.81826
+42,adam_mb32,Wine_Quality_Quality,output,0.04997,0.82721
+42,forward_once,Wine_Quality_Quality,input,0.63573,0.60575
+42,forward_once,Wine_Quality_Quality,layer 1,0.5732,0.62781
+42,forward_once,Wine_Quality_Quality,layer 2,0.58791,0.63137
+42,forward_once,Wine_Quality_Quality,layer 3,0.59679,0.62577
+42,forward_once,Wine_Quality_Quality,output,0.59963,0.61375
 43,adam_mb32,Wine_Quality_Quality,input,0.64798,0.77539
 43,adam_mb32,Wine_Quality_Quality,layer 1,0.55572,0.86015
 43,adam_mb32,Wine_Quality_Quality,layer 2,0.42468,0.93037
@@ -310,15 +390,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Wine_Quality_Quality,layer 3,0.59914,0.601
 45,forward_once,Wine_Quality_Quality,output,0.61057,0.58899
 46,adam_mb32,Wine_Quality_Quality,input,0.63553,0.63462
-46,adam_mb32,Wine_Quality_Quality,layer 1,0.54599,0.64177
-46,adam_mb32,Wine_Quality_Quality,layer 2,0.47585,0.56132
-46,adam_mb32,Wine_Quality_Quality,layer 3,0.18248,0.25297
-46,adam_mb32,Wine_Quality_Quality,output,0.19457,0.27514
+46,adam_mb32,Wine_Quality_Quality,layer 1,0.53948,0.65234
+46,adam_mb32,Wine_Quality_Quality,layer 2,0.44081,0.72922
+46,adam_mb32,Wine_Quality_Quality,layer 3,0.04763,0.88102
+46,adam_mb32,Wine_Quality_Quality,output,0.05326,0.83677
 46,forward_once,Wine_Quality_Quality,input,0.63553,0.63462
 46,forward_once,Wine_Quality_Quality,layer 1,0.57617,0.70045
 46,forward_once,Wine_Quality_Quality,layer 2,0.59428,0.72972
 46,forward_once,Wine_Quality_Quality,layer 3,0.59824,0.74338
 46,forward_once,Wine_Quality_Quality,output,0.60916,0.71972
+42,adam_mb32,Bike_Sharing_Count,input,0.60795,0.59922
+42,adam_mb32,Bike_Sharing_Count,layer 1,0.38053,0.36918
+42,adam_mb32,Bike_Sharing_Count,layer 2,0.2915,0.29207
+42,adam_mb32,Bike_Sharing_Count,layer 3,0.02731,0.0494
+42,adam_mb32,Bike_Sharing_Count,output,0.03172,0.05341
+42,forward_once,Bike_Sharing_Count,input,0.60795,0.59922
+42,forward_once,Bike_Sharing_Count,layer 1,0.5085,0.50008
+42,forward_once,Bike_Sharing_Count,layer 2,0.48028,0.47963
+42,forward_once,Bike_Sharing_Count,layer 3,0.45152,0.44585
+42,forward_once,Bike_Sharing_Count,output,0.45153,0.4467
 43,adam_mb32,Bike_Sharing_Count,input,0.60825,0.62459
 43,adam_mb32,Bike_Sharing_Count,layer 1,0.42834,0.43742
 43,adam_mb32,Bike_Sharing_Count,layer 2,0.27943,0.29994
@@ -350,15 +440,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Bike_Sharing_Count,layer 3,0.46139,0.48021
 45,forward_once,Bike_Sharing_Count,output,0.46369,0.4886
 46,adam_mb32,Bike_Sharing_Count,input,0.61006,0.61997
-46,adam_mb32,Bike_Sharing_Count,layer 1,0.38278,0.39453
-46,adam_mb32,Bike_Sharing_Count,layer 2,0.2964,0.30108
-46,adam_mb32,Bike_Sharing_Count,layer 3,0.03148,0.03265
-46,adam_mb32,Bike_Sharing_Count,output,0.03635,0.03831
+46,adam_mb32,Bike_Sharing_Count,layer 1,0.42271,0.43671
+46,adam_mb32,Bike_Sharing_Count,layer 2,0.39806,0.41908
+46,adam_mb32,Bike_Sharing_Count,layer 3,0.0255,0.04857
+46,adam_mb32,Bike_Sharing_Count,output,0.02713,0.05056
 46,forward_once,Bike_Sharing_Count,input,0.61006,0.61997
-46,forward_once,Bike_Sharing_Count,layer 1,0.48941,0.50454
-46,forward_once,Bike_Sharing_Count,layer 2,0.46794,0.47154
-46,forward_once,Bike_Sharing_Count,layer 3,0.45658,0.45751
-46,forward_once,Bike_Sharing_Count,output,0.46491,0.46534
+46,forward_once,Bike_Sharing_Count,layer 1,0.49669,0.51447
+46,forward_once,Bike_Sharing_Count,layer 2,0.46946,0.49566
+46,forward_once,Bike_Sharing_Count,layer 3,0.45836,0.47874
+46,forward_once,Bike_Sharing_Count,output,0.47428,0.49798
+42,adam_mb32,Auto_MPG_MPG,input,0.16975,0.24702
+42,adam_mb32,Auto_MPG_MPG,layer 1,0.07694,0.1886
+42,adam_mb32,Auto_MPG_MPG,layer 2,0.06733,0.17908
+42,adam_mb32,Auto_MPG_MPG,layer 3,0.02026,0.1827
+42,adam_mb32,Auto_MPG_MPG,output,0.0292,0.17131
+42,forward_once,Auto_MPG_MPG,input,0.16975,0.24702
+42,forward_once,Auto_MPG_MPG,layer 1,0.08916,0.16707
+42,forward_once,Auto_MPG_MPG,layer 2,0.1654,0.24894
+42,forward_once,Auto_MPG_MPG,layer 3,0.21119,0.23722
+42,forward_once,Auto_MPG_MPG,output,0.24159,0.31029
 43,adam_mb32,Auto_MPG_MPG,input,0.17817,0.17382
 43,adam_mb32,Auto_MPG_MPG,layer 1,0.09004,0.08835
 43,adam_mb32,Auto_MPG_MPG,layer 2,0.08064,0.10387
@@ -390,15 +490,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Auto_MPG_MPG,layer 3,0.23775,0.23339
 45,forward_once,Auto_MPG_MPG,output,0.26834,0.26532
 46,adam_mb32,Auto_MPG_MPG,input,0.18342,0.13303
-46,adam_mb32,Auto_MPG_MPG,layer 1,0.08818,0.07758
-46,adam_mb32,Auto_MPG_MPG,layer 2,0.08004,0.13257
-46,adam_mb32,Auto_MPG_MPG,layer 3,0.05198,0.045
-46,adam_mb32,Auto_MPG_MPG,output,0.05959,0.03811
+46,adam_mb32,Auto_MPG_MPG,layer 1,0.08536,0.11195
+46,adam_mb32,Auto_MPG_MPG,layer 2,0.07193,0.09655
+46,adam_mb32,Auto_MPG_MPG,layer 3,0.02406,0.09117
+46,adam_mb32,Auto_MPG_MPG,output,0.02472,0.08806
 46,forward_once,Auto_MPG_MPG,input,0.18342,0.13303
-46,forward_once,Auto_MPG_MPG,layer 1,0.10141,0.09446
-46,forward_once,Auto_MPG_MPG,layer 2,0.16442,0.12153
-46,forward_once,Auto_MPG_MPG,layer 3,0.20805,0.13332
-46,forward_once,Auto_MPG_MPG,output,0.24198,0.15725
+46,forward_once,Auto_MPG_MPG,layer 1,0.10273,0.09861
+46,forward_once,Auto_MPG_MPG,layer 2,0.14626,0.12318
+46,forward_once,Auto_MPG_MPG,layer 3,0.21366,0.09513
+46,forward_once,Auto_MPG_MPG,output,0.25494,0.16359
+42,adam_mb32,Appliances_Energy_Appliances,input,0.83099,0.81766
+42,adam_mb32,Appliances_Energy_Appliances,layer 1,0.79523,0.7975
+42,adam_mb32,Appliances_Energy_Appliances,layer 2,0.73572,0.79008
+42,adam_mb32,Appliances_Energy_Appliances,layer 3,0.20533,0.66794
+42,adam_mb32,Appliances_Energy_Appliances,output,0.21114,0.66037
+42,forward_once,Appliances_Energy_Appliances,input,0.83099,0.81766
+42,forward_once,Appliances_Energy_Appliances,layer 1,0.75341,0.77407
+42,forward_once,Appliances_Energy_Appliances,layer 2,0.71781,0.75062
+42,forward_once,Appliances_Energy_Appliances,layer 3,0.70511,0.74361
+42,forward_once,Appliances_Energy_Appliances,output,0.73914,0.75592
 43,adam_mb32,Appliances_Energy_Appliances,input,0.83373,0.88678
 43,adam_mb32,Appliances_Energy_Appliances,layer 1,0.78448,0.85029
 43,adam_mb32,Appliances_Energy_Appliances,layer 2,0.75086,0.84828
@@ -430,15 +540,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Appliances_Energy_Appliances,layer 3,0.6947,0.84647
 45,forward_once,Appliances_Energy_Appliances,output,0.72312,0.86852
 46,adam_mb32,Appliances_Energy_Appliances,input,0.83605,0.73608
-46,adam_mb32,Appliances_Energy_Appliances,layer 1,0.80084,0.71482
-46,adam_mb32,Appliances_Energy_Appliances,layer 2,0.75062,0.6733
-46,adam_mb32,Appliances_Energy_Appliances,layer 3,0.29177,0.28321
-46,adam_mb32,Appliances_Energy_Appliances,output,0.29837,0.28944
+46,adam_mb32,Appliances_Energy_Appliances,layer 1,0.80331,0.71376
+46,adam_mb32,Appliances_Energy_Appliances,layer 2,0.71324,0.69421
+46,adam_mb32,Appliances_Energy_Appliances,layer 3,0.20136,0.59471
+46,adam_mb32,Appliances_Energy_Appliances,output,0.20658,0.59542
 46,forward_once,Appliances_Energy_Appliances,input,0.83605,0.73608
-46,forward_once,Appliances_Energy_Appliances,layer 1,0.76347,0.66416
-46,forward_once,Appliances_Energy_Appliances,layer 2,0.72015,0.62234
-46,forward_once,Appliances_Energy_Appliances,layer 3,0.71181,0.61029
-46,forward_once,Appliances_Energy_Appliances,output,0.72537,0.62061
+46,forward_once,Appliances_Energy_Appliances,layer 1,0.75936,0.6729
+46,forward_once,Appliances_Energy_Appliances,layer 2,0.71783,0.64392
+46,forward_once,Appliances_Energy_Appliances,layer 3,0.71063,0.64554
+46,forward_once,Appliances_Energy_Appliances,output,0.72589,0.65335
+42,adam_mb32,Machine_Tool_Wear_Vb,input,0.02881,0.06362
+42,adam_mb32,Machine_Tool_Wear_Vb,layer 1,0.03095,0.04711
+42,adam_mb32,Machine_Tool_Wear_Vb,layer 2,0.02329,0.03667
+42,adam_mb32,Machine_Tool_Wear_Vb,layer 3,0.00098,0.0163
+42,adam_mb32,Machine_Tool_Wear_Vb,output,0.00123,0.01595
+42,forward_once,Machine_Tool_Wear_Vb,input,0.02881,0.06362
+42,forward_once,Machine_Tool_Wear_Vb,layer 1,0.05924,0.06573
+42,forward_once,Machine_Tool_Wear_Vb,layer 2,0.08136,0.08558
+42,forward_once,Machine_Tool_Wear_Vb,layer 3,0.07452,0.08335
+42,forward_once,Machine_Tool_Wear_Vb,output,0.07835,0.08075
 43,adam_mb32,Machine_Tool_Wear_Vb,input,0.02761,0.03735
 43,adam_mb32,Machine_Tool_Wear_Vb,layer 1,0.02989,0.07287
 43,adam_mb32,Machine_Tool_Wear_Vb,layer 2,0.01186,0.02958
@@ -470,15 +590,25 @@ seed,method,dataset,layer,train_mse,test_mse
 45,forward_once,Machine_Tool_Wear_Vb,layer 3,0.06067,0.06622
 45,forward_once,Machine_Tool_Wear_Vb,output,0.06271,0.07066
 46,adam_mb32,Machine_Tool_Wear_Vb,input,0.02905,0.0399
-46,adam_mb32,Machine_Tool_Wear_Vb,layer 1,0.0314,0.04528
-46,adam_mb32,Machine_Tool_Wear_Vb,layer 2,0.02443,0.02655
-46,adam_mb32,Machine_Tool_Wear_Vb,layer 3,0.00418,0.00368
-46,adam_mb32,Machine_Tool_Wear_Vb,output,0.00452,0.00367
+46,adam_mb32,Machine_Tool_Wear_Vb,layer 1,0.0318,0.04624
+46,adam_mb32,Machine_Tool_Wear_Vb,layer 2,0.01551,0.02492
+46,adam_mb32,Machine_Tool_Wear_Vb,layer 3,0.00081,0.01597
+46,adam_mb32,Machine_Tool_Wear_Vb,output,0.00115,0.01633
 46,forward_once,Machine_Tool_Wear_Vb,input,0.02905,0.0399
-46,forward_once,Machine_Tool_Wear_Vb,layer 1,0.06002,0.06831
-46,forward_once,Machine_Tool_Wear_Vb,layer 2,0.08665,0.08702
-46,forward_once,Machine_Tool_Wear_Vb,layer 3,0.08125,0.07544
-46,forward_once,Machine_Tool_Wear_Vb,output,0.08813,0.08254
+46,forward_once,Machine_Tool_Wear_Vb,layer 1,0.05738,0.07497
+46,forward_once,Machine_Tool_Wear_Vb,layer 2,0.07411,0.08477
+46,forward_once,Machine_Tool_Wear_Vb,layer 3,0.07678,0.08998
+46,forward_once,Machine_Tool_Wear_Vb,output,0.08697,0.10202
+42,adam_mb32,UJIIndoorLoc_Longitude,input,0.00475,0.02455
+42,adam_mb32,UJIIndoorLoc_Longitude,layer 1,0.00228,0.00702
+42,adam_mb32,UJIIndoorLoc_Longitude,layer 2,0.0005,0.00241
+42,adam_mb32,UJIIndoorLoc_Longitude,layer 3,0.00028,0.00165
+42,adam_mb32,UJIIndoorLoc_Longitude,output,0.00029,0.00165
+42,forward_once,UJIIndoorLoc_Longitude,input,0.00475,0.02455
+42,forward_once,UJIIndoorLoc_Longitude,layer 1,0.03549,0.05027
+42,forward_once,UJIIndoorLoc_Longitude,layer 2,0.0157,0.02162
+42,forward_once,UJIIndoorLoc_Longitude,layer 3,0.01556,0.0195
+42,forward_once,UJIIndoorLoc_Longitude,output,0.01036,0.01507
 43,adam_mb32,UJIIndoorLoc_Longitude,input,0.00475,0.02455
 43,adam_mb32,UJIIndoorLoc_Longitude,layer 1,0.00203,0.00643
 43,adam_mb32,UJIIndoorLoc_Longitude,layer 2,0.00113,0.00587
@@ -505,15 +635,20 @@ seed,method,dataset,layer,train_mse,test_mse
 45,adam_mb32,UJIIndoorLoc_Longitude,layer 3,0.00028,0.002
 45,adam_mb32,UJIIndoorLoc_Longitude,output,0.0003,0.0022
 46,adam_mb32,UJIIndoorLoc_Longitude,input,0.00475,0.02455
-46,adam_mb32,UJIIndoorLoc_Longitude,layer 1,0.00228,0.00702
-46,adam_mb32,UJIIndoorLoc_Longitude,layer 2,0.0005,0.00241
-46,adam_mb32,UJIIndoorLoc_Longitude,layer 3,0.00028,0.00165
-46,adam_mb32,UJIIndoorLoc_Longitude,output,0.00029,0.00165
-46,forward_once,UJIIndoorLoc_Longitude,input,0.00475,0.02455
-46,forward_once,UJIIndoorLoc_Longitude,layer 1,0.03549,0.05027
-46,forward_once,UJIIndoorLoc_Longitude,layer 2,0.0157,0.02162
-46,forward_once,UJIIndoorLoc_Longitude,layer 3,0.01556,0.0195
-46,forward_once,UJIIndoorLoc_Longitude,output,0.01036,0.01507
+46,adam_mb32,UJIIndoorLoc_Longitude,layer 1,0.0024,0.00592
+46,adam_mb32,UJIIndoorLoc_Longitude,layer 2,0.00044,0.00267
+46,adam_mb32,UJIIndoorLoc_Longitude,layer 3,0.00027,0.00188
+46,adam_mb32,UJIIndoorLoc_Longitude,output,0.00028,0.00189
+42,adam_mb32,UJIIndoorLoc_Latitude,input,0.00397,0.01644
+42,adam_mb32,UJIIndoorLoc_Latitude,layer 1,0.00239,0.00657
+42,adam_mb32,UJIIndoorLoc_Latitude,layer 2,0.00063,0.00851
+42,adam_mb32,UJIIndoorLoc_Latitude,layer 3,0.00027,0.00632
+42,adam_mb32,UJIIndoorLoc_Latitude,output,0.00036,0.00657
+42,forward_once,UJIIndoorLoc_Latitude,input,0.00397,0.01644
+42,forward_once,UJIIndoorLoc_Latitude,layer 1,0.01235,0.03635
+42,forward_once,UJIIndoorLoc_Latitude,layer 2,0.00534,0.00608
+42,forward_once,UJIIndoorLoc_Latitude,layer 3,0.00759,0.00778
+42,forward_once,UJIIndoorLoc_Latitude,output,0.00599,0.00522
 43,adam_mb32,UJIIndoorLoc_Latitude,input,0.00397,0.01644
 43,adam_mb32,UJIIndoorLoc_Latitude,layer 1,0.00215,0.00929
 43,adam_mb32,UJIIndoorLoc_Latitude,layer 2,0.00054,0.00539
@@ -540,12 +675,7 @@ seed,method,dataset,layer,train_mse,test_mse
 45,adam_mb32,UJIIndoorLoc_Latitude,layer 3,0.00027,0.00364
 45,adam_mb32,UJIIndoorLoc_Latitude,output,0.0003,0.00366
 46,adam_mb32,UJIIndoorLoc_Latitude,input,0.00397,0.01644
-46,adam_mb32,UJIIndoorLoc_Latitude,layer 1,0.00239,0.00657
-46,adam_mb32,UJIIndoorLoc_Latitude,layer 2,0.00063,0.00851
-46,adam_mb32,UJIIndoorLoc_Latitude,layer 3,0.00027,0.00632
-46,adam_mb32,UJIIndoorLoc_Latitude,output,0.00036,0.00657
-46,forward_once,UJIIndoorLoc_Latitude,input,0.00397,0.01644
-46,forward_once,UJIIndoorLoc_Latitude,layer 1,0.01235,0.03635
-46,forward_once,UJIIndoorLoc_Latitude,layer 2,0.00534,0.00608
-46,forward_once,UJIIndoorLoc_Latitude,layer 3,0.00759,0.00778
-46,forward_once,UJIIndoorLoc_Latitude,output,0.00599,0.00522
+46,adam_mb32,UJIIndoorLoc_Latitude,layer 1,0.0019,0.0097
+46,adam_mb32,UJIIndoorLoc_Latitude,layer 2,0.00103,0.01124
+46,adam_mb32,UJIIndoorLoc_Latitude,layer 3,0.00027,0.00952
+46,adam_mb32,UJIIndoorLoc_Latitude,output,0.00029,0.00902

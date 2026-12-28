@@ -49,10 +49,10 @@ CSV_SPECS = {
 PROJECT_LABELS = {
     "fo_basic_forward_once": "FF-Base",
     "fo_rct_forward_once": "FF-RCT",
-    "ff_residual_goodness_landscape_forward_noresidual": "FF-RGL-NoRes",
-    "ff_residual_goodness_landscape_forward_noskip": "FF-RGL-NoSkip",
-    "ff_residual_goodness_landscape_forward_noval": "FF-RGL-NoVal",
-    "ff_residual_goodness_landscape_forward": "FF-RGL",
+    "ff_residual_goodness_landscape_forward_noresidual_noskip": "RGL-Core",
+    "ff_residual_goodness_landscape_forward_noresidual": "RGL-NoRes",
+    "ff_residual_goodness_landscape_forward_noskip": "RGL-NoSkip",
+    "ff_residual_goodness_landscape_forward": "RGL",
     "fo_basic_adam_base": "Adam-Base",
 }
 

@@ -1,7 +1,7 @@
 """Effective rank per layer and MSE^(1)/MSE^(L) for all training methods (thesis Section 4.2, Table tab:exp-spectrum).
 
 Reads only existing outputs, no training:
-  - spectra:  plots/spectrum_fo_basic (adam and forward_once rows, trained state),
+  - spectra:  plots/spectrum_fo_basic (adam_mb32 and forward_once rows, trained state),
               plots/spectrum_fo_rct, plots/ff_residual_goodness_landscape/fig_rgl_spectrum_summary.csv
   - ratios:   plots/layer1_error_ratio/layer1_error_ratio.csv (error_ratio = MSE^(1)/MSE^(L), test split)
 
@@ -11,7 +11,7 @@ The table values are printed next to the recomputed medians as a consistency che
 
 Output: plots/depth_collapse/depth_collapse.pdf, effective_rank_medians.csv, error_ratio_summary.csv
 
-Usage (from the project root):  python fig_depth_collapse.py
+Usage (from anywhere; the paths are relative to this file in plots/):  python3 plots/fig_depth_collapse.py
 """
 
 import collections
@@ -33,7 +33,8 @@ OUT_DIR = os.path.join(PLOTS, "depth_collapse")
 
 SPECTRA = {
     # method label: (csv, value of the "method" column or None if the file has none)
-    "Adam-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "adam"),
+    # Adam-Base is the mini-batch (B = 32) Adam of fo_basic, mode ``adam_mb32`` (the online ``adam`` mode is gone)
+    "Adam-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "adam_mb32"),
     "FF-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "forward_once"),
     "FF-RCT": (os.path.join(PLOTS, "spectrum_fo_rct", "summary.csv"), "fo_rct"),
     "FF-RGL": (
@@ -96,7 +97,17 @@ def load_ratios():
 
 def rank_medians(spectra):
     """Medians over the datasets that have all three layers for every method (table convention)."""
-    common = set.intersection(*[{d for d in s if set(s[d]) >= {1, 2, 3}} for s in spectra.values()])
+    complete = {m: {d for d in s if set(s[d]) >= {1, 2, 3}} for m, s in spectra.items()}
+    empty = [m for m, ds in complete.items() if not ds]
+    if empty:
+        raise SystemExit(
+            f"no complete (layers 1-3) spectra for {empty}; check the ``method`` values in SPECTRA against the "
+            "summary.csv files of the fig_spectrum.py scripts"
+        )
+    common = set.intersection(*complete.values())
+    if not common:
+        raise SystemExit(f"no dataset has spectra for all of {sorted(spectra)}; datasets per method: "
+                         + str({m: len(ds) for m, ds in complete.items()}))
     medians = {
         m: [st.median([spectra[m][d][L] for d in common]) for L in (1, 2, 3)] for m in spectra
     }

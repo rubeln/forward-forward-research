@@ -12,30 +12,36 @@ leave unexplained as target.  Context and target are constants for the layer
 non-stationary because the layers below keep learning.  At the start of every
 epoch each layer's candidate range is re-fitted to its current residual.
 Inference uses all layers (goodness-weighted mean over candidate values,
-summed over the cascade); the validation split that ``generate_data.py``
-carved out of the training data is only reported (it never selects anything).
+summed over the cascade).  The fit set is the whole 80 % training portion
+(``X_train`` and ``X_val`` of the npz file put together, same standardisation, same
+test split), matching what Adam-Base / FF-Base / FF-RCT see; nothing is selected on
+held-out data and no validation loss is computed.
 
 Controls (all off by default, they do not change the main method)
 ------------------------------------------------------------------
-``--no-val-split``   fit on the *whole* 80 % training portion (``X_train`` and ``X_val`` of the npz file put together,
-                     same standardisation, same test split), matching what Adam-Base / FF-Base / FF-RCT see.  The
-                     validation set is then not used at all (no validation loss is computed or printed).
+``--val-split``      the former protocol: carve the validation part ``generate_data.py`` produced out of the fit set and
+                     only report its loss (it never selects anything).  The fit set is then the training portion minus
+                     that holdout.  Mode suffix ``_val``.
 ``--variant noresidual``  RGL-NoResidual: every layer is trained on ``y`` instead of the residual cascade target,
                      output = mean of the layer readouts (``--noresidual-readout last``: final layer's readout).
 ``--variant noskip``      RGL-NoSkip: layers > 1 get only the previous layer's output, not the raw input ``x``.
-Each combination writes its own files (``<tag>_forward_forward[_<variant>][_noval][_s<seed>].pkl``, performance row
-with that ``mode``) next to the main method's and never overwrites them, see ``model.variant_mode``.
+``--variant noresidual_noskip``  RGL-NoResidual-NoSkip: both of the above at once (no residual targets, no raw input).
+The ablations fit on the whole training portion like the main method.  Each combination writes its own files
+(``<tag>_forward_forward[_<variant>][_val][_s<seed>].pkl``, performance row with that ``mode``) next to the main
+method's and never overwrites them, see ``model.variant_mode``.
 
 Output:
-  trained_models/<tag>_<mode>.pkl       (<mode> = forward_forward, forward_forward_noval, ..._noresidual, ..._noskip)
+  trained_models/<tag>_<mode>.pkl       (<mode> = forward_forward, ..._noresidual, ..._noskip, ..._noresidual_noskip,
+                                         forward_forward_val)
   results/<tag>_training.png   (goodness landscape of layer 1 + depth profile)
   performance/                 (FLOPs / memory, see perf_tracker.py)
 
 Usage:
     python3 train.py
     python3 train.py --datasets Diabetes,Airfoil --epochs 60
-    python3 train.py --seeds 3 --no-val-split --datasets Diabetes,Auto_MPG,Energy_Efficiency,Concrete
+    python3 train.py --seeds 3 --val-split
     python3 train.py --seeds 3 --variant noresidual
+    python3 train.py --seeds 3 --variant noresidual_noskip
 """
 
 from __future__ import annotations
@@ -71,7 +77,7 @@ MODE = "forward_forward"  # the main method; controls get a suffix, see model.va
 
 def run_mode(cfg) -> str:
     """File-name suffix / performance ``mode`` of the run described by ``cfg`` (``MODE`` for the main method)."""
-    return variant_mode(cfg.variant, not cfg.no_val_split)
+    return variant_mode(cfg.variant, cfg.val_split)
 
 
 def split_tag(tag: str):
@@ -84,12 +90,12 @@ def split_tag(tag: str):
 
 
 def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
-    use_val = not cfg.no_val_split
+    use_val = cfg.val_split
     X_val, y_val = data["X_val"], data["y_val"]
     X_te, y_te = data["X_test"], data["y_test"]
-    if use_val:  # main protocol: the validation part is carved out of the fit set and only reported
+    if use_val:  # control: the validation part is carved out of the fit set and only reported
         X_fit, y_fit = data["X_train"], data["y_train_pos"]
-    else:  # matched fit set: the whole 80 % training portion (same scaling, the test split is untouched)
+    else:  # main protocol: the whole 80 % training portion (same scaling, the test split is untouched)
         X_fit = np.concatenate((data["X_train"], X_val))
         y_fit = np.concatenate((data["y_train_pos"], y_val))
     residual, skip = VARIANTS[cfg.variant]
@@ -174,9 +180,7 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
     perf.add("eval", depth_row, (len(X_val) if use_val else 0) + len(X_te))
     perf.add("eval", infer, len(X_te))
     test_mse = float(np.mean((model.predict(X_te) - y_te) ** 2))
-    val_txt = (
-        f"  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}" if use_val else ""
-    )
+    val_txt = f"  val MSE={model.depth_profile(X_val, y_val)[depth - 1]:.4f}" if use_val else ""
     print(
         f"  -> active depth {depth}/{len(cfg.hidden)}{val_txt}"
         f"  test MSE={test_mse:.4f}  ({time.time() - t0:.1f}s)"
@@ -223,7 +227,7 @@ def train_one(data, tag: str, cfg, seed: int = SEED) -> dict:
 def save_outputs(res: dict, tag: str, seed: int = SEED) -> None:
     sfx = seed_suffix(seed)
     mode = res["mode"]
-    plot_sfx = mode[len(MODE) :]  # "" for the main method, "_noval", "_noresidual", ...
+    plot_sfx = mode[len(MODE) :]  # "" for the main method, "_val", "_noresidual", ...
     os.makedirs(MODELS_DIR, exist_ok=True)
     os.makedirs(OUT_DIR, exist_ok=True)
     model = res["model"]
@@ -290,7 +294,7 @@ def main(cfg) -> None:
     print(
         f"  variant={cfg.variant} (residual targets={residual}, input skip={skip}"
         + (f", readout={cfg.noresidual_readout}" if not residual else "")
-        + f")  fit set={'whole training portion (no validation split)' if cfg.no_val_split else 'training minus validation holdout'}"
+        + f")  fit set={'training minus validation holdout' if cfg.val_split else 'whole training portion (no validation split)'}"
         f"  mode={run_mode(cfg)}"
     )
     print("=" * 66)
@@ -360,20 +364,22 @@ def parse_args():
         choices=sorted(VARIANTS),
         default="rgl",
         help="rgl = main method; noresidual = every layer trained on y (RGL-NoResidual); "
-        "noskip = layers > 1 without the raw input (RGL-NoSkip)",
+        "noskip = layers > 1 without the raw input (RGL-NoSkip); noresidual_noskip = both "
+        "(RGL-NoResidual-NoSkip)",
     )
     ap.add_argument(
-        "--no-val-split",
-        dest="no_val_split",
+        "--val-split",
+        dest="val_split",
         action="store_true",
-        help="fit on the whole 80%% training portion (matched fit set, no validation loss is logged)",
+        help="control: carve the validation holdout out of the 80%% training portion (fit set = the rest) and log "
+        "its loss; by default the whole training portion is the fit set",
     )
     ap.add_argument(
         "--noresidual-readout",
         dest="noresidual_readout",
         choices=NORESIDUAL_READOUTS,
         default="mean",
-        help="--variant noresidual only: network output = mean of the layer readouts (default) "
+        help="--variant noresidual / noresidual_noskip only: network output = mean of the layer readouts (default) "
         "or the final layer's readout",
     )
     cfg = ap.parse_args()

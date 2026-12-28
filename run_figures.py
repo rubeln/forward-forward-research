@@ -6,7 +6,10 @@ Regenerate every figure and table of the repository from the existing results.
    virtualenv folders); each writes its ``summary.csv`` into ``plots/``.
 2. Runs the plotting scripts in ``plots/`` in dependency order: ``compare_algorithms.py`` (comparison CSVs in
    ``comparisons/``), ``plot_comparison.py`` (table images), ``fig_layer1_share.py`` (layer-1 error ratio, reads the
-   ``summary.csv`` files of step 1) and ``fig_depth_collapse.py`` (reads the spectrum summaries and the ratio CSV).
+   ``summary.csv`` files of step 1), ``fig_depth_collapse.py`` (reads the spectrum summaries and the ratio CSV) and
+   ``make_summary_tables/make_summary_tables.py`` (LaTeX / Markdown tables, the four runs of the ``tables`` pipeline in
+   ``run_all.py``).  The last one reads ``plots/summary/summary.csv``, which ``plots/export_summary.py`` writes (the
+   ``export`` pipeline of ``run_all.py``); it is not regenerated here.
 
 Each script runs with the interpreter that started this file and from its own folder. The scripts locate the repo
 and their inputs relative to their own file, so the working directory does not matter. A failing script does not
@@ -26,12 +29,26 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 TARGETS = {"fig_layer_error.py", "fig_spectrum.py"}
 SKIP_DIRS = {"legacy", "venv", "__pycache__"}
-# plotting scripts in dependency order (all live in plots/)
-FINAL_SCRIPTS = [
-    "plots/compare_algorithms.py",
-    "plots/plot_comparison.py",
-    "plots/fig_layer1_share.py",
-    "plots/fig_depth_collapse.py",
+# table runs of make_summary_tables (the ``tables`` pipeline of run_all.py), appended after the plotting scripts
+SUMMARY_TABLE_ARGS = [
+    ["--ref", "FF-Base", "--tag", "all"],
+    ["--methods", "Adam-Base,Adam-Base-MB32", "--ref", "Adam-Base", "--tag", "adam_batch"],
+    ["--methods", "Adam-Base,FF-Base,FF-RCT,FF-RGL,FF-RGL-Val", "--ref", "FF-RGL", "--tag", "rgl_val"],
+    [
+        "--methods",
+        "FF-RGL,FF-RGL-NoResidual,FF-RGL-NoSkip,FF-RGL-NoResidual-NoSkip",
+        "--ref",
+        "FF-RGL",
+        "--tag",
+        "rgl_bridge",
+    ],
+]
+FINAL_SCRIPTS = [  # plotting scripts in dependency order: (path relative to the repo root, arguments)
+    ("plots/compare_algorithms.py", []),
+    ("plots/plot_comparison.py", []),
+    ("plots/fig_layer1_share.py", []),
+    ("plots/fig_depth_collapse.py", []),
+    *[("plots/make_summary_tables/make_summary_tables.py", args) for args in SUMMARY_TABLE_ARGS],
 ]
 
 
@@ -43,11 +60,12 @@ def find_scripts() -> list[Path]:
     return sorted(found)
 
 
-def run(script: Path) -> tuple[str, int, float]:
-    label = script.relative_to(ROOT).as_posix()
+def run(script: Path, args: list[str] | None = None) -> tuple[str, int, float]:
+    args = args or []
+    label = " ".join([script.relative_to(ROOT).as_posix(), *args])
     print(f"\n{'=' * 78}\n  {label}\n{'=' * 78}", flush=True)
     t0 = time.time()
-    code = subprocess.run([sys.executable, script.name], cwd=script.parent).returncode
+    code = subprocess.run([sys.executable, script.name, *args], cwd=script.parent).returncode
     return label, code, time.time() - t0
 
 
@@ -58,7 +76,7 @@ def main() -> int:
         return 1
 
     results = [run(s) for s in scripts]
-    results += [run(ROOT / name) for name in FINAL_SCRIPTS]
+    results += [run(ROOT / name, args) for name, args in FINAL_SCRIPTS]
 
     print(f"\n{'=' * 78}\n  Summary\n{'=' * 78}")
     for label, code, secs in results:

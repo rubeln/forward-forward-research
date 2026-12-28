@@ -158,7 +158,9 @@ def main(wanted) -> None:
         print(f"[seeds] {tag}: {seeds}")
         for seed in seeds:
             if not os.path.exists(data_path(tag, seed)):
-                print(f"[skip] {tag} seed {seed}: no {os.path.basename(data_path(tag, seed))} (run generate_data.py)")
+                print(
+                    f"[skip] {tag} seed {seed}: no {os.path.basename(data_path(tag, seed))} (run generate_data.py)"
+                )
                 continue
             rows += run(tag, seed)
     if not rows:

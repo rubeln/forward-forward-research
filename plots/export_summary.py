@@ -64,9 +64,10 @@ METHODS = {
     "FF-Base": ("fo_basic", "results_comparison_forward", "forward_once"),
     "FF-RCT": ("fo_rct", "results", "forward_once"),
     "FF-RGL": (RGL, "results", "forward_forward"),
-    "FF-RGL-NoVal": (RGL, "results", "forward_forward_noval"),
+    "FF-RGL-Val": (RGL, "results", "forward_forward_val"),
     "FF-RGL-NoResidual": (RGL, "results", "forward_forward_noresidual"),
     "FF-RGL-NoSkip": (RGL, "results", "forward_forward_noskip"),
+    "FF-RGL-NoResidual-NoSkip": (RGL, "results", "forward_forward_noresidual_noskip"),
 }
 TARGETS = [  # (tag, label)
     ("California_Housing_MedHouseVal", "California Housing"),
@@ -271,6 +272,22 @@ def main() -> int:
                 per_method.setdefault(m, set()).update(v)
             for m, v in per_method.items():
                 print(f"    {m:20s} trained with {sorted(v)}")
+        # sigma_train of a seed is read from its RGL data file: a seed without one cannot be converted
+        no_data = [
+            s
+            for s in seeds
+            if not all(
+                (ROOT / RGL / "data" / f"{tag}_ff{suffix(s)}.npz").exists()
+                for tag, _ in TARGETS
+                if not tag.startswith("UJI")
+            )
+        ]
+        if no_data:
+            seeds = [s for s in seeds if s not in no_data]
+            print(f"  seeds NOT used (no RGL data file data/<tag>_ff[_s<seed>].npz, run generate_data.py --seeds N): {no_data}")
+            if not seeds:
+                sys.exit("no seed with both metrics for every method/target and an RGL data file")
+            print(f"seeds used: {seeds}")
     else:
         seeds = [int(s) for s in args.seeds.split(",")]
 

@@ -1,15 +1,16 @@
-"""Error over layers of the Residual Goodness Landscape FF regressor (train / validation / test).
+"""Error over layers of the Residual Goodness Landscape FF regressor (fit / test).
 
 Loads the checkpoints ``trained_models/<dname>_<oname>_forward_forward[_s<seed>].pkl`` (no training) and recomputes,
-for each seed that has a checkpoint, the fit / validation / test split of that seed's training run: seeded 80/20 split,
-validation carved from the training portion with seed + 1 (as generate_data.py). Seed 42 (SEED) keeps the legacy file names;
+for each seed that has a checkpoint, the fit / test split of that seed's training run: seeded 80/20 split, the fit set
+is the whole 80 % training portion (the model is not fitted on a validation holdout, see train.py). Seed 42 (SEED) keeps
+the legacy file names;
 every other seed writes its figures with an extra ``_s<seed>`` suffix before the extension and adds its rows to
 summary.csv (column ``seed``, first column). The model is a residual
 cascade whose prediction is the sum of the per-layer predictions, so the error at layer l is the
 MSE (standardised target) of the cascade truncated after layer l, via ``depth_profile``. Layer 0
-is the training-mean predictor (the mean of the training portion's target, fit and validation together),
+is the training-mean predictor (the mean of the training portion's target),
 i.e. the MSE before any layer contributed.
-The layer count the checkpoint uses at inference (chosen on the validation split) is marked.
+The layer count the checkpoint uses at inference is marked.
 
 Usage (from this folder):  ../../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
 Output: ../../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>[_s<seed>].pdf,
@@ -18,7 +19,7 @@ from its trained_models/, so the working directory does not matter).
 Datasets / outputs without a checkpoint in trained_models/ are skipped.
 
 Notation follows the thesis symbol list: y-hat^(k) is the cascade truncated after layer k, k* the selected
-number of active layers, D_fit / D_val the fit and validation set.
+number of active layers, D_fit the fit set.
 """
 
 import argparse
@@ -37,20 +38,18 @@ from matplotlib.ticker import MaxNLocator
 
 # common.py puts the project directory on sys.path (generate_data, model) and shares the figure style,
 # so it must be imported before them
-from common import BLUE, FIG_W, GREEN, ORANGE, PROJECT, setup_style  # isort: skip
+from common import BLUE, FIG_W, ORANGE, PROJECT, setup_style  # isort: skip
 import model as _model  # noqa: E402, F401  - required so pickle can resolve the model class
 from generate_data import DATASETS, SEED, iter_outputs, seed_suffix, split_and_scale, uji_test  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
 MODE = "forward_forward"
-VAL_FRACTION = 0.125  # of the training portion, as in generate_data.py
 OUT_DIR = os.path.join(
     os.path.dirname(PROJECT), "plots", f"layer_error_{os.path.basename(PROJECT)}"
 )
 # (split, colour, linestyle, marker, legend label); the last is the thesis name of the set
 SPLITS = (
     ("fit", BLUE, "-", "o", r"fit $\mathcal{D}_{\mathrm{fit}}$"),
-    ("val", GREEN, ":", "^", r"validation $\mathcal{D}_{\mathrm{val}}$"),
     ("test", ORANGE, "--", "s", "test"),
 )
 TITLE = "FF-RGL"
@@ -100,17 +99,10 @@ def load_checkpoint(tag: str, seed: int):
         return pickle.load(f)
 
 
-def fit_val_test(X, y, seed: int, test=None) -> dict:
-    """The fit / validation / test split of the training run of ``seed`` (standardised data)."""
+def fit_test(X, y, seed: int, test=None) -> dict:
+    """The fit / test split of the training run of ``seed`` (standardised data); fit = whole training portion."""
     X_tr, y_tr, X_te, y_te = split_and_scale(X, y, seed, test=test)[:4]
-    rng = np.random.default_rng(seed + 1)
-    order = rng.permutation(len(X_tr))
-    n_val = max(1, int(len(X_tr) * VAL_FRACTION))
-    return {
-        "fit": (X_tr[order[n_val:]], y_tr[order[n_val:]]),
-        "val": (X_tr[order[:n_val]], y_tr[order[:n_val]]),
-        "test": (X_te, y_te),
-    }
+    return {"fit": (X_tr, y_tr), "test": (X_te, y_te)}
 
 
 def run(dname, oname, X_all, y_all) -> list:
@@ -132,10 +124,12 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
     tag = f"{dname}_{oname.replace(' ', '_')}"
     bundle = load_checkpoint(tag, seed)
     if bundle is None:
-        print(f"[skip] {tag} seed {seed}: no checkpoint {MODELS_DIR}/{tag}_{MODE}{seed_suffix(seed)}.pkl")
+        print(
+            f"[skip] {tag} seed {seed}: no checkpoint {MODELS_DIR}/{tag}_{MODE}{seed_suffix(seed)}.pkl"
+        )
         return []
     net, active = bundle["model"], int(bundle["active_depth"])
-    splits = fit_val_test(X_all, y_all, seed, test=uji_test(dname, oname))
+    splits = fit_test(X_all, y_all, seed, test=uji_test(dname, oname))
     n_layers = len(net.layers)
     print(
         f"\ndataset={tag}  seed={seed}  "
@@ -147,7 +141,7 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
     x = np.arange(n_layers + 1)
     rows = []
     # UJI's target is min-max scaled, so zero is the training minimum, not the training mean
-    mu = float(np.mean(np.concatenate([splits["fit"][1], splits["val"][1]])))
+    mu = float(np.mean(splits["fit"][1]))
     for name, color, ls, marker, label in SPLITS:
         X, y = splits[name]
         mse = np.concatenate(([float(np.mean((y - mu) ** 2))], net.depth_profile(X, y)))
@@ -221,7 +215,7 @@ def plot_overview_seed(rows, seed) -> None:
             ax.set_xlabel(r"layers $k$", fontsize=7)
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(
-        handles, labels, loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.0)
+        handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0)
     )
     fig.suptitle(
         f"{TITLE}: error over layers, all datasets ($k=0$: training mean)", fontsize=9, y=0.995
