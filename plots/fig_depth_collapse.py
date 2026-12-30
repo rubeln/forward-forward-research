@@ -3,6 +3,7 @@
 Reads only existing outputs, no training:
   - spectra:  plots/spectrum_fo_basic (adam_mb32 and forward_once rows, trained state),
               plots/spectrum_fo_rct, plots/ff_residual_goodness_landscape/fig_rgl_spectrum_summary.csv
+              and the RGL ablations in its rgl_noskip/, rgl_noresidual/ and rgl_core/ sub-directories
   - ratios:   plots/layer1_error_ratio/layer1_error_ratio.csv (error_ratio = MSE^(1)/MSE^(L), test split)
 
 Effective rank: medians over the datasets that have spectra for every method in the figure (the
@@ -37,15 +38,25 @@ SPECTRA = {
     "Adam-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "adam_mb32"),
     "FF-Base": (os.path.join(PLOTS, "spectrum_fo_basic", "summary.csv"), "forward_once"),
     "FF-RCT": (os.path.join(PLOTS, "spectrum_fo_rct", "summary.csv"), "fo_rct"),
-    "FF-RGL": (
+    "RGL": (
         os.path.join(PLOTS, "ff_residual_goodness_landscape", "fig_rgl_spectrum_summary.csv"),
+        None,
+    ),
+    "RGL-NoSkip": (
+        os.path.join(PLOTS, "ff_residual_goodness_landscape", "rgl_noskip", "fig_rgl_spectrum_summary.csv"),
+        None,
+    ),
+    "RGL-NoResidual": (
+        os.path.join(PLOTS, "ff_residual_goodness_landscape", "rgl_noresidual", "fig_rgl_spectrum_summary.csv"),
+        None,
+    ),
+    "RGL-Core": (
+        os.path.join(PLOTS, "ff_residual_goodness_landscape", "rgl_core", "fig_rgl_spectrum_summary.csv"),
         None,
     ),
 }
 RATIO_CSV = os.path.join(PLOTS, "layer1_error_ratio", "layer1_error_ratio.csv")
-RATIO_ORDER = ["FF-Base", "FF-RCT", "FF-RGL", "Adam-Base"]
-# figure label -> method label in the ratio csv (fig_layer1_share.py calls the main RGL method "RGL")
-RATIO_LABEL = {"FF-RGL": "RGL"}
+RATIO_ORDER = ["FF-Base", "FF-RCT", "RGL", "RGL-NoSkip", "RGL-NoResidual", "RGL-Core", "Adam-Base"]
 
 # Values printed in Table tab:exp-spectrum of the thesis, for comparison only (methods the table has).
 TABLE_RANK: dict = {}
@@ -56,7 +67,10 @@ RANK_STYLE = {
     "Adam-Base": {"color": GREY, "ls": ":", "marker": "v"},
     "FF-Base": {"color": ORANGE, "ls": "--", "marker": "D"},
     "FF-RCT": {"color": ORANGE, "ls": "-", "marker": "s"},
-    "FF-RGL": {"color": GREEN, "ls": "-", "marker": "^"},
+    "RGL": {"color": GREEN, "ls": "-", "marker": "^"},
+    "RGL-NoSkip": {"color": "#D55E00", "ls": "-.", "marker": "P"},
+    "RGL-NoResidual": {"color": BLUE, "ls": "--", "marker": "o"},
+    "RGL-Core": {"color": "#CC79A7", "ls": ":", "marker": "X"},
 }
 
 
@@ -76,13 +90,12 @@ def load_spectrum(path, method):
 
 def load_ratios():
     """{figure label: [(dataset, kind, error_ratio)]}, one point per dataset: the mean over the seeds."""
-    csv_to_fig = {v: k for k, v in RATIO_LABEL.items()}
     acc = collections.defaultdict(lambda: collections.defaultdict(list))
     kinds = {}
     with open(RATIO_CSV, newline="") as f:
         for r in csv.DictReader(f):
             v = float(r["error_ratio"])
-            m = csv_to_fig.get(r["method"], r["method"])
+            m = r["method"]
             if not math.isnan(v):  # "n/a" cells of fig_layer1_share.py (different data)
                 acc[m][r["dataset"]].append(v)
                 kinds[(m, r["dataset"])] = r["kind"]
@@ -189,7 +202,7 @@ def main():
     ax1.set_ylabel("effective rank (median)")
     ax1.set_ylim(0, None)
     ax1.set_title(f"(a) effective rank, {len(common)} datasets", loc="left", fontsize=9, pad=2)
-    ax1.legend(frameon=False, loc="lower left")
+    ax1.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.25), ncol=2)
 
     rng = random.Random(0)
     for i, m in enumerate(RATIO_ORDER):
