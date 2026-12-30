@@ -1,22 +1,36 @@
-"""Error over layers of the Residual Goodness Landscape FF regressor (fit / test).
+"""Error over layers of the Residual Goodness Landscape FF regressor (fit / test), for the RGL variants.
 
-Loads the checkpoints ``trained_models/<dname>_<oname>_forward_forward[_s<seed>].pkl`` (no training) and recomputes,
+Loads the checkpoints ``trained_models/<dname>_<oname>_<mode>[_s<seed>].pkl`` (no training) and recomputes,
 for each seed that has a checkpoint, the fit / test split of that seed's training run: seeded 80/20 split, the fit set
 is the whole 80 % training portion (the model is not fitted on a validation holdout, see train.py). Seed 42 (SEED) keeps
 the legacy file names;
 every other seed writes its figures with an extra ``_s<seed>`` suffix before the extension and adds its rows to
-summary.csv (column ``seed``, first column). The model is a residual
+summary.csv (column ``seed``, first column). The main model is a residual
 cascade whose prediction is the sum of the per-layer predictions, so the error at layer l is the
 MSE (standardised target) of the cascade truncated after layer l, via ``depth_profile``. Layer 0
 is the training-mean predictor (the mean of the training portion's target),
 i.e. the MSE before any layer contributed.
 The layer count the checkpoint uses at inference is marked.
 
+Variants (``--variants``, default all four; see ``common.VARIANT_NAMES``):
+
+    rgl                FF-RGL              mode ``forward_forward``
+    noskip             FF-RGL-NoSkip       mode ``forward_forward_noskip``
+    noresidual         FF-RGL-NoResidual   mode ``forward_forward_noresidual``
+    noresidual_noskip  FF-RGL-Core         mode ``forward_forward_noresidual_noskip``
+
+``depth_profile`` follows each variant's own readout: the sum of the layer readouts for FF-RGL / FF-RGL-NoSkip, the
+mean of the first k layer readouts for FF-RGL-NoResidual / FF-RGL-Core (every layer there predicts y itself; a
+checkpoint trained with ``--noresidual-readout last`` uses the k-th readout alone). The variants share the data
+split of the main method.
+
 Usage (from this folder):  ../../.venv/bin/python fig_layer_error.py [--datasets Diabetes,Airfoil]
-Output: ../../plots/layer_error_ff_residual_goodness_landscape/<dname>_<oname>[_s<seed>].pdf,
-collective_<mode>[_s<seed>].pdf, overlay_<mode>[_s<seed>].pdf and summary.csv (the project directory is put on sys.path and the checkpoints are read
-from its trained_models/, so the working directory does not matter).
-Datasets / outputs without a checkpoint in trained_models/ are skipped.
+                                                                     [--variants rgl,noskip,noresidual,noresidual_noskip]
+Output, per variant: <dname>_<oname>[_s<seed>].pdf, collective_<mode>[_s<seed>].pdf, overlay_<mode>[_s<seed>].pdf and
+summary.csv. The main method writes to ../../plots/layer_error_ff_residual_goodness_landscape/ (where the thesis
+scripts read it), the ablations to its sub-directories ``rgl_noskip/``, ``rgl_noresidual/`` and ``rgl_core/``.
+The project directory is put on sys.path and the checkpoints are read from its trained_models/, so the working
+directory does not matter. Datasets / outputs / variants without a checkpoint in trained_models/ are skipped.
 
 Notation follows the thesis symbol list: y-hat^(k) is the cascade truncated after layer k, k* the selected
 number of active layers, D_fit the fit set.
@@ -38,12 +52,20 @@ from matplotlib.ticker import MaxNLocator
 
 # common.py puts the project directory on sys.path (generate_data, model) and shares the figure style,
 # so it must be imported before them
-from common import BLUE, FIG_W, ORANGE, PROJECT, setup_style  # isort: skip
+from common import (  # isort: skip
+    BLUE,
+    FIG_W,
+    ORANGE,
+    PROJECT,
+    VARIANTS_HELP,
+    Variant,
+    parse_variants,
+    setup_style,
+)
 import model as _model  # noqa: E402, F401  - required so pickle can resolve the model class
 from generate_data import DATASETS, SEED, iter_outputs, seed_suffix, split_and_scale, uji_test  # noqa: E402
 
 MODELS_DIR = os.path.join(PROJECT, "trained_models")
-MODE = "forward_forward"
 OUT_DIR = os.path.join(
     os.path.dirname(PROJECT), "plots", f"layer_error_{os.path.basename(PROJECT)}"
 )
@@ -52,7 +74,7 @@ SPLITS = (
     ("fit", BLUE, "-", "o", r"fit $\mathcal{D}_{\mathrm{fit}}$"),
     ("test", ORANGE, "--", "s", "test"),
 )
-TITLE = "FF-RGL"
+TITLE = "FF-RGL"  # the variants append their suffix, see Variant.label
 XLABEL = r"layers $k$ in the cascade ($k=0$: training mean)"
 YLABEL = r"MSE of $\hat{y}^{(k)}$ (standardized target)"
 COLLECTIVE_W = 7.0  # one grid for all datasets, and one overlay axis
@@ -76,13 +98,29 @@ OVERLAY_COLORS = [
     "#b5651d",
 ]
 OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
+# Every font size of this figure (titles, labels, ticks, legends) is multiplied by FONT_SCALE.
+FONT_SCALE = 1.3
+_RC_FONT_KEYS = ("font.size", "axes.labelsize", "legend.fontsize", "xtick.labelsize", "ytick.labelsize")
 
 
-def checkpoint_seeds(tag: str) -> list:
-    """Seeds with a checkpoint ``trained_models/<tag>_forward_forward[_s<seed>].pkl``; the legacy name is SEED."""
+def fs(size: float) -> float:
+    """A font size of this figure, scaled by FONT_SCALE."""
+    return size * FONT_SCALE
+
+
+def scale_fonts() -> None:
+    """Scale the rc font sizes by FONT_SCALE; call after setup_style()."""
+    plt.rcParams.update({k: plt.rcParams[k] * FONT_SCALE for k in _RC_FONT_KEYS})
+
+
+def checkpoint_seeds(tag: str, mode: str) -> list:
+    """Seeds with a checkpoint ``trained_models/<tag>_<mode>[_s<seed>].pkl``; the legacy name is SEED.
+
+    The pattern is anchored on the whole file name, so the main method's mode ``forward_forward`` does not pick up
+    the checkpoints of its ablations (``forward_forward_noskip`` ...)."""
     if not os.path.isdir(MODELS_DIR):
         return []
-    pat = re.compile(rf"{re.escape(tag)}_{MODE}(?:_s(\d+))?\.pkl")
+    pat = re.compile(rf"{re.escape(tag)}_{re.escape(mode)}(?:_s(\d+))?\.pkl")
     seeds = set()
     for name in os.listdir(MODELS_DIR):
         m = pat.fullmatch(name)
@@ -91,8 +129,8 @@ def checkpoint_seeds(tag: str) -> list:
     return sorted(seeds)
 
 
-def load_checkpoint(tag: str, seed: int):
-    path = os.path.join(MODELS_DIR, f"{tag}_{MODE}{seed_suffix(seed)}.pkl")
+def load_checkpoint(tag: str, seed: int, mode: str):
+    path = os.path.join(MODELS_DIR, f"{tag}_{mode}{seed_suffix(seed)}.pkl")
     if not os.path.exists(path):
         return None
     with open(path, "rb") as f:
@@ -105,34 +143,35 @@ def fit_test(X, y, seed: int, test=None) -> dict:
     return {"fit": (X_tr, y_tr), "test": (X_te, y_te)}
 
 
-def run(dname, oname, X_all, y_all) -> list:
-    """Plot one dataset/output for every seed with a checkpoint; one summary row per (seed, split, layer)."""
+def run(variant: Variant, dname, oname, X_all, y_all) -> list:
+    """Plot one dataset/output of one variant for every seed with a checkpoint; one summary row per (seed, split, layer)."""
     tag = f"{dname}_{oname.replace(' ', '_')}"
-    seeds = checkpoint_seeds(tag)
+    seeds = checkpoint_seeds(tag, variant.mode)
     if not seeds:
-        print(f"[skip] {tag}: no checkpoint {MODELS_DIR}/{tag}_{MODE}[_s<seed>].pkl")
+        print(f"[skip] {variant.label()} {tag}: no checkpoint {MODELS_DIR}/{tag}_{variant.mode}[_s<seed>].pkl")
         return []
-    print(f"[seeds] {tag}: {seeds}")
+    print(f"[seeds] {variant.label()} {tag}: {seeds}")
     rows = []
     for seed in seeds:
-        rows += run_seed(dname, oname, X_all, y_all, seed)
+        rows += run_seed(variant, dname, oname, X_all, y_all, seed)
     return rows
 
 
-def run_seed(dname, oname, X_all, y_all, seed) -> list:
-    """Plot one dataset/output of one seed; return one summary row per (split, layer)."""
+def run_seed(variant: Variant, dname, oname, X_all, y_all, seed) -> list:
+    """Plot one dataset/output of one seed of one variant; return one summary row per (split, layer)."""
     tag = f"{dname}_{oname.replace(' ', '_')}"
-    bundle = load_checkpoint(tag, seed)
+    bundle = load_checkpoint(tag, seed, variant.mode)
     if bundle is None:
         print(
-            f"[skip] {tag} seed {seed}: no checkpoint {MODELS_DIR}/{tag}_{MODE}{seed_suffix(seed)}.pkl"
+            f"[skip] {variant.label()} {tag} seed {seed}: "
+            f"no checkpoint {MODELS_DIR}/{tag}_{variant.mode}{seed_suffix(seed)}.pkl"
         )
         return []
     net, active = bundle["model"], int(bundle["active_depth"])
     splits = fit_test(X_all, y_all, seed, test=uji_test(dname, oname))
     n_layers = len(net.layers)
     print(
-        f"\ndataset={tag}  seed={seed}  "
+        f"\nvariant={variant.label()}  dataset={tag}  seed={seed}  "
         + "  ".join(f"n_{k}={len(v[0])}" for k, v in splits.items())
         + f"  layers={n_layers}  active depth={active}"
     )
@@ -150,7 +189,7 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
             rows.append(
                 {
                     "seed": seed,
-                    "method": MODE,
+                    "method": variant.mode,
                     "dataset": tag,
                     "split": name,
                     "layer": layer,
@@ -163,24 +202,30 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
     ax.set_xlabel(XLABEL)
     ax.set_ylabel(YLABEL)
     ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.set_title(f"{tag.replace('_', ' ')}: error over layers", loc="left", fontsize=9, pad=2)
+    ax.set_title(
+        f"{tag.replace('_', ' ')}: error over layers" + ("" if variant.key == "rgl" else f" ({variant.label(TITLE)})"),
+        loc="left",
+        fontsize=fs(9),
+        pad=2,
+    )
     ax.legend(frameon=False, loc="lower left")
     fig.tight_layout()
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"{tag}{seed_suffix(seed)}.pdf")
+    out_dir = variant.out_dir(OUT_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, f"{tag}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
     return rows
 
 
-def plot_overview(rows) -> None:
+def plot_overview(variant: Variant, rows) -> None:
     """Per seed: see plot_overview_seed."""
     for seed in dict.fromkeys(r["seed"] for r in rows):
-        plot_overview_seed([r for r in rows if r["seed"] == seed], seed)
+        plot_overview_seed(variant, [r for r in rows if r["seed"] == seed], seed)
 
 
-def plot_overview_seed(rows, seed) -> None:
+def plot_overview_seed(variant: Variant, rows, seed) -> None:
     """Two overviews over all datasets. Collective: one panel per dataset with its absolute MSE per layer.
     Overlay: every dataset on one axis, relative to its own layer-0 error (the training mean), so each
     curve starts at 1 and only the slope / shape is compared (fit solid, test dashed)."""
@@ -193,7 +238,9 @@ def plot_overview_seed(rows, seed) -> None:
         for name, *_ in SPLITS
     }
     x = np.arange(len(series[tags[0], "fit"]))
-    os.makedirs(OUT_DIR, exist_ok=True)
+    title = variant.label(TITLE)
+    out_dir = variant.out_dir(OUT_DIR)
+    os.makedirs(out_dir, exist_ok=True)
 
     nrow = -(-len(tags) // COLLECTIVE_COLS)
     fig, axes = plt.subplots(
@@ -204,24 +251,24 @@ def plot_overview_seed(rows, seed) -> None:
             ax.plot(x, series[tag, name], color=color, ls=ls, marker=marker, ms=2.5, label=label)
         ax.set_yscale("log")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-        ax.set_title(tag.replace("_", " "), fontsize=7, pad=2)
-        ax.tick_params(labelsize=6)
+        ax.set_title(tag.replace("_", " "), fontsize=fs(7), pad=2)
+        ax.tick_params(labelsize=fs(6))
     for ax in axes.flat[len(tags) :]:
         ax.set_visible(False)
     for ax in axes[:, 0]:
-        ax.set_ylabel(r"MSE of $\hat{y}^{(k)}$ (standardized)", fontsize=7)
+        ax.set_ylabel(r"MSE of $\hat{y}^{(k)}$ (standardized)", fontsize=fs(7))
     for idx, ax in enumerate(axes.flat[: len(tags)]):
         if idx + COLLECTIVE_COLS >= len(tags):  # lowest visible panel of its column
-            ax.set_xlabel(r"layers $k$", fontsize=7)
+            ax.set_xlabel(r"layers $k$", fontsize=fs(7))
     handles, labels = axes.flat[0].get_legend_handles_labels()
     fig.legend(
         handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0)
     )
     fig.suptitle(
-        f"{TITLE}: error over layers, all datasets ($k=0$: training mean)", fontsize=9, y=0.995
+        f"{title}: error over layers, all datasets ($k=0$: training mean)", fontsize=fs(9), y=0.995
     )
     fig.tight_layout(rect=(0, 0.03, 1, 0.95))
-    path = os.path.join(OUT_DIR, f"collective_{MODE}{seed_suffix(seed)}.pdf")
+    path = os.path.join(out_dir, f"collective_{variant.mode}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
@@ -248,39 +295,51 @@ def plot_overview_seed(rows, seed) -> None:
     ax.set_xlabel(XLABEL)
     ax.set_ylabel(r"MSE of $\hat{y}^{(k)}$ relative to $k=0$")
     ax.set_title(
-        f"{TITLE}: relative error over layers, all datasets", loc="left", fontsize=8, pad=2
+        f"{title}: relative error over layers, all datasets", loc="left", fontsize=fs(8), pad=2
     )
     handles, labels = ax.get_legend_handles_labels()
     handles += [Line2D([], [], color="0.3", ls="-"), Line2D([], [], color="0.3", ls="--")]
     labels += ["fit", "test"]
     ax.legend(
-        handles, labels, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=6.5
+        handles, labels, loc="center left", bbox_to_anchor=(1.01, 0.5), frameon=False, fontsize=fs(6.5)
     )
     fig.tight_layout()
-    path = os.path.join(OUT_DIR, f"overlay_{MODE}{seed_suffix(seed)}.pdf")
+    path = os.path.join(out_dir, f"overlay_{variant.mode}{seed_suffix(seed)}.pdf")
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     print("saved", os.path.normpath(path))
 
 
-def main(wanted) -> None:
+def main(wanted, variants) -> None:
     setup_style()
-    rows = []
+    scale_fonts()
+    rows = {variant.key: [] for variant in variants}
     for dname, loader, onames in DATASETS:
         if wanted and dname not in wanted:
             continue
-        X, Y = loader()
+        X, Y = loader()  # loaded once, shared by all variants
         for y, oname in iter_outputs(Y, onames):
-            rows += run(dname, oname, X, y)
-    if not rows:
+            for variant in variants:
+                rows[variant.key] += run(variant, dname, oname, X, y)
+    plotted = []
+    for variant in variants:
+        v_rows = rows[variant.key]
+        if not v_rows:
+            print(f"[skip] {variant.label(TITLE)}: no matching checkpoint {variant.mode}[_s<seed>].pkl")
+            continue
+        out_dir = variant.out_dir(OUT_DIR)
+        os.makedirs(out_dir, exist_ok=True)
+        path = os.path.join(out_dir, "summary.csv")
+        with open(path, "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(v_rows[0]))
+            w.writeheader()
+            w.writerows(v_rows)
+        print("saved", os.path.normpath(path))
+        plot_overview(variant, v_rows)
+        plotted.append(variant.key)
+    if not plotted:
         raise SystemExit("nothing plotted: no matching dataset with checkpoints")
-    path = os.path.join(OUT_DIR, "summary.csv")
-    with open(path, "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]))
-        w.writeheader()
-        w.writerows(rows)
-    print("saved", os.path.normpath(path))
-    plot_overview(rows)
+    print(f"\n[done] variants plotted: {plotted}")
 
 
 if __name__ == "__main__":
@@ -288,5 +347,9 @@ if __name__ == "__main__":
     ap.add_argument(
         "--datasets", type=str, default=None, help="comma-separated dataset names (default: all)"
     )
+    ap.add_argument("--variants", type=str, default=None, help=VARIANTS_HELP)
     args = ap.parse_args()
-    main({d.strip() for d in args.datasets.split(",")} if args.datasets else None)
+    main(
+        {d.strip() for d in args.datasets.split(",")} if args.datasets else None,
+        parse_variants(args.variants),
+    )

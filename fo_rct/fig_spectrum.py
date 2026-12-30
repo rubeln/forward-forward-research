@@ -199,11 +199,11 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
     ax1.set_yscale("log")
     ax1.set_xlabel("eigenvalue index $i$")
     ax1.set_ylabel(YLABEL_A)
-    ax1.set_title("(a) normalised covariance spectrum", loc="left", fontsize=9, pad=2)
+    ax1.set_title("(a) FF-RCT normalised covariance spectrum", loc="left", fontsize=9, pad=2)
     ax2.set_xlabel("eigenvalue index $i$")
     ax2.set_ylabel(YLABEL_B)
     ax2.set_ylim(0, 1.02)
-    ax2.set_title("(b) cumulative explained variance", loc="left", fontsize=9, pad=2)
+    ax2.set_title("(b) FF-RCT cumulative explained variance", loc="left", fontsize=9, pad=2)
     for ax in (ax1, ax2):
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
     handles = [

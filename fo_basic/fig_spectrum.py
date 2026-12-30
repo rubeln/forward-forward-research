@@ -162,7 +162,7 @@ METHODS = {
         AdamRegressor,
         representations_adam,
         check_representations_adam,
-        "Adam-Base-MB32",
+        "Adam-Base",
         "_adam_mb32",
     ),
     "forward_once": (

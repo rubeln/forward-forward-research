@@ -23,7 +23,54 @@ OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", os.path.basename(PROJE
 sys.path.insert(0, PROJECT)
 
 from generate_data import SEED  # noqa: E402
-from model import ResidualGoodnessFF  # noqa: E402
+from model import VARIANTS, ResidualGoodnessFF, variant_mode  # noqa: E402
+
+# Thesis name of every model variant (``model.VARIANTS`` key) -> (label suffix, output sub-directory).
+# The main method keeps the legacy output location (sub-directory ""), because downstream scripts
+# (fig_depth_collapse.py, fig_layer1_share.py, thesis_*.py) read its files from there.
+# RGL-Core is the bridge ablation without residual targets and without skip connections.
+VARIANT_NAMES = {
+    "rgl": ("", ""),
+    "noskip": ("-NoSkip", "rgl_noskip"),
+    "noresidual": ("-NoResidual", "rgl_noresidual"),
+    "noresidual_noskip": ("-Core", "rgl_core"),
+}
+assert set(VARIANT_NAMES) == set(VARIANTS), "VARIANT_NAMES must cover model.VARIANTS"
+
+
+@dataclass(frozen=True)
+class Variant:
+    """One RGL variant: which checkpoints to load (``mode``) and where its figures go."""
+
+    key: str  # model.VARIANTS key
+
+    @property
+    def mode(self) -> str:
+        """Checkpoint / metrics file-name suffix, e.g. ``forward_forward_noskip``."""
+        return variant_mode(self.key)
+
+    def label(self, prefix: str = "RGL") -> str:
+        """Thesis name, e.g. ``RGL-Core`` (``FF-RGL-Core`` with ``prefix="FF-RGL"``)."""
+        return prefix + VARIANT_NAMES[self.key][0]
+
+    def out_dir(self, base: str) -> str:
+        """``base`` for the main method, ``base/<rgl_noskip|rgl_noresidual|rgl_core>`` for the ablations."""
+        return os.path.join(base, VARIANT_NAMES[self.key][1])
+
+
+def parse_variants(arg: str | None) -> list:
+    """``--variants`` value (comma-separated ``model.VARIANTS`` keys; default: all four) -> list of Variant."""
+    keys = [k.strip() for k in arg.split(",") if k.strip()] if arg else list(VARIANT_NAMES)
+    bad = [k for k in keys if k not in VARIANT_NAMES]
+    if bad:
+        raise SystemExit(f"unknown variant(s) {bad}; choices: {list(VARIANT_NAMES)}")
+    return [Variant(k) for k in keys]
+
+
+VARIANTS_HELP = (
+    "comma-separated model variants (default: all): "
+    + ", ".join(f"{k} = RGL{v[0]}" for k, v in VARIANT_NAMES.items())
+)
 
 TAG = "Diabetes_Progress"
 CFG = {
@@ -135,9 +182,9 @@ def set_weights(layer, snap) -> None:
     layer.W[...] = snap
 
 
-def save(fig, name: str) -> str:
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, name)
+def save(fig, name: str, out_dir: str = OUT_DIR) -> str:
+    os.makedirs(out_dir, exist_ok=True)
+    path = os.path.join(out_dir, name)
     fig.savefig(path, bbox_inches="tight")
     plt.close(fig)
     return path

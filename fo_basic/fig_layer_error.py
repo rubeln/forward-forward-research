@@ -76,6 +76,19 @@ OVERLAY_COLORS = [
     "#b5651d",
 ]
 OVERLAY_MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*", "<", ">", "h", "p", "8", "d"]
+# Every font size of this figure (titles, labels, ticks, legends) is multiplied by FONT_SCALE.
+FONT_SCALE = 1.3
+_RC_FONT_KEYS = ("font.size", "axes.labelsize", "legend.fontsize", "xtick.labelsize", "ytick.labelsize")
+
+
+def fs(size: float) -> float:
+    """A font size of this figure, scaled by FONT_SCALE."""
+    return size * FONT_SCALE
+
+
+def scale_fonts() -> None:
+    """Scale the rc font sizes by FONT_SCALE; call after setup_style()."""
+    plt.rcParams.update({k: plt.rcParams[k] * FONT_SCALE for k in _RC_FONT_KEYS})
 
 
 def setup_style() -> None:
@@ -225,19 +238,19 @@ def plot_collective_seed(rows, seed) -> None:
             )
             ax.set_yscale("log")
             ax.set_xticks(x, [short_label(r["layer"]) for r in drows])
-            ax.set_title(tag.replace("_", " "), fontsize=7, pad=2)
-            ax.tick_params(labelsize=6)
+            ax.set_title(tag.replace("_", " "), fontsize=fs(7), pad=2)
+            ax.tick_params(labelsize=fs(6))
         for ax in axes.flat[len(tags) :]:
             ax.set_visible(False)
         for ax in axes[:, 0]:
-            ax.set_ylabel("MSE (std. target)", fontsize=7)
+            ax.set_ylabel("MSE (std. target)", fontsize=fs(7))
         handles, labels = axes.flat[0].get_legend_handles_labels()
         fig.legend(
             handles, labels, loc="lower center", ncol=2, frameon=False, bbox_to_anchor=(0.5, 0.0)
         )
         fig.suptitle(
             f"{name}: error over layers, all datasets (linear probe; last point = network output)",
-            fontsize=9,
+            fontsize=fs(9),
             y=0.995,
         )
         fig.tight_layout(rect=(0, 0.03, 1, 0.95))
@@ -291,7 +304,7 @@ def plot_overlay_seed(rows, seed) -> None:
         ax.set_title(
             f"{name}: relative error over layers, all datasets (each curve starts at its input error)",
             loc="left",
-            fontsize=8,
+            fontsize=fs(8),
             pad=2,
         )
         handles, labels = ax.get_legend_handles_labels()
@@ -303,7 +316,7 @@ def plot_overlay_seed(rows, seed) -> None:
             loc="center left",
             bbox_to_anchor=(1.01, 0.5),
             frameon=False,
-            fontsize=6.5,
+            fontsize=fs(6.5),
         )
         fig.tight_layout()
         path = os.path.join(OUT_DIR, f"overlay_{mode}{seed_suffix(seed)}.pdf")
@@ -365,7 +378,7 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
         ax.set_title(
             f"{name}, {tag.replace('_', ' ')}: error over layers (linear probe; last point = network output)",
             loc="left",
-            fontsize=9,
+            fontsize=fs(9),
             pad=2,
         )
         ax.legend(frameon=False, ncol=2)
@@ -379,6 +392,7 @@ def run_seed(dname, oname, X_all, y_all, seed) -> list:
 
 def main(wanted) -> None:
     setup_style()
+    scale_fonts()
     rows = []
     for dname, loader, onames in DATASETS:
         if wanted and dname not in wanted:

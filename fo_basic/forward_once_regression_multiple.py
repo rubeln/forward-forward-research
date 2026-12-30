@@ -23,8 +23,10 @@ Adam (B=32):  control ``adam_mb32`` ("Adam-Base-MB32"): the same network, loss (
               It tells whether the outlier seeds of the online ``adam`` (batch size 1) are a batch-size artifact.
               Not part of the default ``--modes``; train it with ``--modes adam_mb32``.
 
-Plots:  results_plots/<dataset>_<output>_mse.png
-        (Forward-Once train/test vs. Adam train/test over 200 episodes)
+Plots:  results_plots/<dataset>_<output>_mse[_s<seed>].png
+        (FF-Base train/test and Adam-Base train/test on one graph, over 200 episodes; Adam-Base-MB32 is added if it
+        was trained in the same run).  Runs that do not train both main methods write
+        <dataset>_<output>_mse_<modes>[_s<seed>].png instead, so they never overwrite the comparison.
 
 Dependencies:
     pip install numpy scikit-learn matplotlib pandas openpyxl xlrd
@@ -119,12 +121,13 @@ def uji_test(dname: str, oname: str):
     return X, Y[:, ["Longitude", "Latitude"].index(oname)]
 
 
-VALID_MODES = ("forward_once", "adam_mb32")
+VALID_MODES = ("forward_once", "adam", "adam_mb32")
 MODES = ["forward_once", "adam_mb32"]  # default: the two main methods; ``adam_mb32`` is an opt-in control (--modes)
+# thesis names, used in every plot (the mode strings are legacy file-name suffixes only)
 MODE_LABELS = {
-    "forward_once": "Forward-Once",
+    "forward_once": "FF-Base",
     "adam": "Adam",
-    "adam_mb32": f"Adam (B={ADAM_MB_BATCH})",
+    "adam_mb32": f"Adam-Base",
 }
 
 
@@ -781,24 +784,24 @@ def run_experiment(
     title = " vs. ".join(MODE_LABELS[m] for m in modes)
     fig.suptitle(f"{title}  –  {dname}  ({oname})", fontsize=13, fontweight="bold")
 
+    # one curve pair per trained mode on the same axis: train solid, test dashed, one colour per method
     info_lines = []
-    if "forward_once" in modes:
-        ax.plot(eps, fo_tr_hist, color="#3a86ff", lw=1.8, label="Forward-Once  Train")
-        ax.plot(eps, fo_te_hist, color="#3a86ff", lw=1.8, ls="--", label="Forward-Once  Test")
-        info_lines.append(f"FO   final  Train={fo_tr_hist[-1]:.4f}  Test={fo_te_hist[-1]:.4f}")
-    if "adam" in modes:
-        ax.plot(eps, ad_tr_hist, color="#ff6b6b", lw=1.8, label="Adam  Train")
-        ax.plot(eps, ad_te_hist, color="#ff6b6b", lw=1.8, ls="--", label="Adam  Test")
-        info_lines.append(f"Adam final  Train={ad_tr_hist[-1]:.4f}  Test={ad_te_hist[-1]:.4f}")
-    if "adam_mb32" in modes:
-        ax.plot(eps, mb_tr_hist, color="#06d6a0", lw=1.8, label=f"Adam B={ADAM_MB_BATCH}  Train")
-        ax.plot(
-            eps, mb_te_hist, color="#06d6a0", lw=1.8, ls="--", label=f"Adam B={ADAM_MB_BATCH}  Test"
-        )
+    curves = (
+        ("forward_once", fo_tr_hist, fo_te_hist, "#3a86ff"),
+        ("adam", ad_tr_hist, ad_te_hist, "#ff6b6b"),
+        ("adam_mb32", mb_tr_hist, mb_te_hist, "#06d6a0"),
+    )
+    width = max(len(MODE_LABELS[m]) for m in modes)
+    for mode, tr_hist, te_hist, color in curves:
+        if mode not in modes:
+            continue
+        name = MODE_LABELS[mode]
+        ax.plot(eps, tr_hist, color=color, lw=1.8, label=f"{name} Train")
+        ax.plot(eps, te_hist, color=color, lw=1.8, ls="--", label=f"{name} Test")
         info_lines.append(
-            f"Adam B={ADAM_MB_BATCH} final  Train={mb_tr_hist[-1]:.4f}  Test={mb_te_hist[-1]:.4f}"
+            f"{name:<{width}} final  Train={tr_hist[-1]:.4f}  Test={te_hist[-1]:.4f}"
         )
-    ax.set_xlabel("Episode", fontsize=11)
+    ax.set_xlabel("Epoch", fontsize=11)
     ax.set_ylabel("MSE  (standardized targets)", fontsize=11)
     ax.set_title(f"MSE over {MAX_EP} episodes  |  Architecture: {arch}", fontsize=10)
     ax.legend(fontsize=10)
@@ -816,8 +819,10 @@ def run_experiment(
 
     plt.tight_layout()
     safe_oname = oname.replace(" ", "_")
-    # a run with the mini-batch control alone must not overwrite the plot of the two main methods
-    plot_tag = "_adam_mb32" if set(modes) == {"adam_mb32"} else ""
+    # The untagged plot is the FF-Base vs. Adam-Base comparison (both main methods, plus the control if it was
+    # trained in the same run).  Any other combination, e.g. one method alone, gets a tag so that it cannot
+    # overwrite that comparison.
+    plot_tag = "" if {"forward_once", "adam"} <= set(modes) else "_" + "_".join(modes)
     fname = os.path.join(OUT_DIR, f"{dname}_{safe_oname}_mse{plot_tag}{seed_suffix(seed)}.png")
     fig.savefig(fname, dpi=150)
     plt.close()
@@ -886,7 +891,7 @@ def main(args):
         DATASETS = [d for d in pool if d[0] in wanted]
 
     print("=" * 62)
-    print("  Forward-Once vs. Adam – Regression Benchmark")
+    print("  FF-Base vs. Adam – Regression Benchmark")
     print(f"  Architecture: input -> {' -> '.join(str(h) for h in HIDDEN)} -> 1")
     print(f"  Episodes    : {MAX_EP}   |   Test fraction : {SPLIT * 100:.0f} %")
     print(f"  Modes       : {modes}")

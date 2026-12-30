@@ -10,6 +10,9 @@ better than the full network (later layers raise the test error).
 Reads the ``summary.csv`` files written by ``*/fig_layer_error.py`` (no models are loaded; run those first).
 How "error at layer l" is measured depends on the method (see the docstring of each fig_layer_error.py):
   * residual cascades (FF-RGL, FF-RCT): the cascade truncated after layer l;
+  * RGL ablations (FF-RGL-NoSkip, FF-RGL-NoResidual, FF-RGL-Core): the same kind of cascade. Their readouts differ
+    per variant (see fig_layer_error.py): the NoResidual variants predict y in every layer, so the prediction after
+    layer l is the mean of the first l readouts;
   * probe methods (Adam-Base-MB32, FF-Base): a ridge probe on the activations of
     layer l alone, compared with the network's own output.
 
@@ -42,12 +45,29 @@ PLOTS = os.path.dirname(
 OUT_DIR = os.path.join(PLOTS, "layer1_error_ratio")
 
 # (summary folder, method key in the csv, column label, kind); kind "probe" or "cascade"
+# The RGL variants are written by fig_layer_error.py into sub-folders of the main RGL folder (see its --variants).
+RGL_DIR = "layer_error_ff_residual_goodness_landscape"
 METHODS = [
     ("layer_error_fo_basic", "forward_once", "FF-Base", "probe"),
     ("layer_error_fo_rct", "fo_rct", "FF-RCT", "cascade"),
-    ("layer_error_ff_residual_goodness_landscape", "forward_forward", "FF-RGL", "cascade"),
+    (f"{RGL_DIR}/rgl_core", "forward_forward_noresidual_noskip", "RGL-Core", "cascade"),
+    (f"{RGL_DIR}/rgl_noskip", "forward_forward_noskip", "RGL-NoSkip", "cascade"),
+    (f"{RGL_DIR}/rgl_noresidual", "forward_forward_noresidual", "RGL-NoResidual", "cascade"),
+    (RGL_DIR, "forward_forward", "RGL", "cascade"),
     ("layer_error_fo_basic", "adam_mb32", "Adam-Base", "probe"),
 ]
+
+
+def present(methods):
+    """Drop an RGL variant whose summary has not been written yet (run fig_layer_error.py first); main methods
+    are always required, so a missing one still fails loudly."""
+    out = []
+    for m in methods:
+        if m[0].startswith(RGL_DIR + "/") and not os.path.exists(os.path.join(PLOTS, m[0], "summary.csv")):
+            print(f"[skip] {m[2]}: no {m[0]}/summary.csv (run plots of fig_layer_error.py with --variants)")
+            continue
+        out.append(m)
+    return out
 # Diverging blue <-> red around ratio 1 on a log scale (dataviz palette: blue 700 / 400, neutral gray, red;
 # the dark red end is not part of the palette). Cells outside [1/CLIP, CLIP] are drawn at the end colour, hatched.
 CMAP = LinearSegmentedColormap.from_list(
@@ -87,21 +107,21 @@ def load_test_curves(folder, method):
     return curves
 
 
-def mean_baselines():
+def mean_baselines(methods):
     """{(dataset, seed): test MSE of the training-mean predictor}: the median over all cascade summaries."""
     per_key = defaultdict(list)
-    for folder, method, _, kind in METHODS:
+    for folder, method, _, kind in methods:
         if kind == "cascade":
             for key, c in load_test_curves(folder, method).items():
                 per_key[key].append(c[0])
     return {key: float(np.median(v)) for key, v in per_key.items()}
 
 
-def compute():
+def compute(methods):
     """One row per (method, dataset, seed); the ratio is NaN where a cascade's data differs from the others'."""
-    base = mean_baselines()
+    base = mean_baselines(methods)
     rows = []
-    for folder, method, label, kind in METHODS:
+    for folder, method, label, kind in methods:
         for (ds, seed), c in load_test_curves(folder, method).items():
             e1, e_final = c[1], c[-1]
             same_data = kind == "probe" or np.isclose(c[0], base[(ds, seed)], atol=1e-3)
@@ -146,8 +166,8 @@ def fmt(v: float) -> str:
     return f"{v:.2f}" if v < 10 else f"{v:.1f}"
 
 
-def plot(rows) -> None:
-    cols = [m[2] for m in METHODS]  # unique labels, used as keys
+def plot(rows, methods) -> None:
+    cols = [m[2] for m in methods]  # unique labels, used as keys
     datasets = list(dict.fromkeys(r["dataset"] for r in rows))
     pretty = {d: d.replace("_", " ") for d in datasets}
     ratio = np.full((len(datasets), len(cols)), np.nan)
@@ -158,14 +178,14 @@ def plot(rows) -> None:
 
     gap = 0.35  # visual gap between the Adam, FO and FF families
     xs, x = [], 0.0
-    for i, m in enumerate(METHODS):
-        if i and m[2].split("-")[0] != METHODS[i - 1][2].split("-")[0]:
+    for i, m in enumerate(methods):
+        if i and m[2].split("-")[0] != methods[i - 1][2].split("-")[0]:
             x += gap
         xs.append(x)
         x += 1
     xs = np.array(xs)
     nrow = len(datasets)
-    fig, ax = plt.subplots(figsize=(3.2 + 0.7 * len(METHODS), 0.27 * (nrow + 2) + 1.0))
+    fig, ax = plt.subplots(figsize=(3.2 + 0.7 * len(methods), 0.27 * (nrow + 2) + 1.0))
 
     def cell(x, y, v):
         if np.isnan(v):
@@ -235,8 +255,17 @@ def plot(rows) -> None:
         pad=24,
     )
 
-    # colour bar (log scale, 1 in the middle) + the clipped-value encoding
-    cax = fig.add_axes((0.40, 0.015, 0.26, 0.014))
+    # colour bar (log scale, 1 in the middle) + the clipped-value encoding.
+    # Centred under the heatmap *and* its row names (the dataset labels on the left).
+    renderer = fig.canvas.get_renderer()
+    to_fig = fig.transFigure.inverted()
+    heat = ax.get_position()  # heatmap extent in figure coordinates
+    label_x0 = min(
+        lbl.get_window_extent(renderer).transformed(to_fig).x0 for lbl in ax.get_yticklabels()
+    )
+    centre = (min(label_x0, heat.x0) + heat.x1) / 2
+    bar_w = 0.26
+    cax = fig.add_axes((centre - bar_w / 2, 0.015, bar_w, 0.014))
     cax.imshow(np.linspace(0, 1, 256)[None, :], aspect="auto", cmap=CMAP, extent=(0, 1, 0, 1))
     cax.set_yticks([])
     ticks = [1 / CLIP, 1 / np.sqrt(CLIP), 1.0, np.sqrt(CLIP), CLIP]
@@ -245,7 +274,7 @@ def plot(rows) -> None:
     for s in cax.spines.values():
         s.set_visible(False)
     fig.text(
-        0.385,
+        centre - bar_w / 2 - 0.015,
         0.022,
         r"layer 1 better $\leftarrow$",
         ha="right",
@@ -254,7 +283,7 @@ def plot(rows) -> None:
         color=INK_SECONDARY,
     )
     fig.text(
-        0.675,
+        centre + bar_w / 2 + 0.015,
         0.022,
         r"$\rightarrow$ final better",
         ha="left",
@@ -262,17 +291,18 @@ def plot(rows) -> None:
         fontsize=7.5,
         color=INK_SECONDARY,
     )
-    hax = fig.add_axes((0.80, 0.011, 0.025, 0.02))
+    hax = fig.add_axes((0.78, 0.011, 0.025, 0.02))
     hax.add_patch(Rectangle((0, 0), 1, 1, facecolor=CMAP(1.0), hatch="////", edgecolor="#fcfcfb"))
     hax.axis("off")
     fig.text(
-        0.83,
+        0.810,
         0.022,
-        rf"outside $1/{CLIP:g}$ to ${CLIP:g}$ (colour clipped)",
+        f"outside 1/{CLIP:g} to {CLIP:g}\n(colour clipped)",
         ha="left",
         va="center",
         fontsize=7.5,
         color=INK_SECONDARY,
+        linespacing=1.1,
     )
 
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -284,7 +314,8 @@ def plot(rows) -> None:
 
 def main() -> None:
     setup_style()
-    rows = compute()
+    methods = present(METHODS)
+    rows = compute(methods)
     path = os.path.join(OUT_DIR, "layer1_error_ratio.csv")
     os.makedirs(OUT_DIR, exist_ok=True)
     with open(path, "w", newline="") as f:
@@ -292,7 +323,7 @@ def main() -> None:
         w.writeheader()
         w.writerows(rows)
     print("saved", os.path.normpath(path))
-    plot(rows)
+    plot(rows, methods)
 
 
 if __name__ == "__main__":
