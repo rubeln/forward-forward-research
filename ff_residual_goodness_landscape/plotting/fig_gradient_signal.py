@@ -28,13 +28,13 @@ from common import (
 LEVEL = 0
 
 
-def mean_loss(W, ctx, phi, t, chi):
+def mean_loss(W, ctx, phi, t, chi, b=0.0):
     """Independent re-implementation of the batch-mean cross-entropy (no code from model.py)."""
     m, K = len(ctx), len(phi)
     u = np.concatenate(
         (np.repeat(ctx[:, None, :], K, axis=1), np.repeat(phi[None], m, axis=0)), axis=2
     )
-    h = np.maximum(0.0, u @ W)
+    h = np.maximum(0.0, u @ W + b)
     logits = chi * (h * h).mean(axis=2)
     logits = logits - logits.max(axis=1, keepdims=True)
     log_p = logits - np.log(np.exp(logits).sum(axis=1, keepdims=True))
@@ -71,12 +71,17 @@ def check_detached(data):
     a, b = alone.layers[0], both.layers[0]
     same = (
         np.array_equal(a.W, b.W)
+        and np.array_equal(a.b, b.b)
         and a.opt.t == b.opt.t
         and np.array_equal(a.opt.m, b.opt.m)
         and np.array_equal(a.opt.v, b.opt.v)
+        and np.array_equal(a.opt_b.m, b.opt_b.m)
+        and np.array_equal(a.opt_b.v, b.opt_b.v)
     )
     st, layer2 = state[1], both.layers[1]
-    loss, gW = both._local_step(layer2, st["ctx"][:8], layer2.nearest(st["residual"][:8]))
+    loss, gW, _ = both._local_step(
+        layer2, st["ctx"][:8], layer2.soft_targets(st["residual"][:8])
+    )
     print(
         "[detach] _local_step of layer 2 returns gradients only for layer-2 parameters: "
         f"grad_W{gW.shape} == layer-2 W{layer2.W.shape}: {gW.shape == layer2.W.shape}; "
@@ -99,12 +104,10 @@ def main():
     X, y = data["X_train"], data["y_train_pos"]
     idx = np.random.default_rng(0).permutation(len(X))[: CFG["batch"]]
     ctx, tgt, chi = X[idx], y[idx], CFG["sharpness"]
-    k = layer.nearest(tgt)
-    t = np.zeros((len(tgt), len(layer.grid)))
-    t[np.arange(len(tgt)), k] = 1.0
+    t = layer.soft_targets(tgt)
     phi = layer.grid_phi
-    W = layer.W.copy()
-    loss, u, h, p = mean_loss(W, ctx, phi, t, chi)
+    W, b = layer.W.copy(), layer.b.copy()
+    loss, u, h, p = mean_loss(W, ctx, phi, t, chi, b)
     dG = chi * (p - t)
 
     print(
@@ -115,8 +118,8 @@ def main():
     )
 
     gW_cf = closed_form_grad(W, u, h, p, t, chi)
-    _, gW_code = model._local_step(layer, ctx, k)
-    gW_fd = finite_diff(W, (ctx, phi, t, chi))
+    _, gW_code, _ = model._local_step(layer, ctx, t)
+    gW_fd = finite_diff(W, (ctx, phi, t, chi, b))
     d = lambda a, b: np.abs(a - b).max()  # noqa: E731
     print(f"[grad check] max |closed form - code|        = {d(gW_cf, gW_code):.3e}")
     print(
@@ -150,7 +153,7 @@ def main():
     axes[2].set_xlabel(r"grid value $v^{(l)}_m$ (standardized residual)")
     titles = (
         r"(a) softmax distribution $p^{(l)}_{i,m}$",
-        r"(b) one-hot target $\varpi^{(l)}_{i,m}$",
+        r"(b) HL-Gauss soft target $\varpi^{(l)}_{i,m}$",
         r"(c) gradient $\partial \ell_i/\partial \mathcal{G}^{(l)}_{i,m}"
         r"=\chi\,(p^{(l)}_{i,m}-\varpi^{(l)}_{i,m})$",
     )

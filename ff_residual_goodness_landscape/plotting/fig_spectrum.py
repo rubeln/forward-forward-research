@@ -96,7 +96,7 @@ def data_path(tag, seed) -> str:
 
 
 def representations(net, X):
-    """Candidate-free representation each layer hands to the next one, for the inputs X."""
+    """Representation each layer hands to the next one (layer-normalised expected activation), for the inputs X."""
     reps, ctx = [], X
     for level, layer in enumerate(net.layers):
         assert ctx.shape[1] == layer.ctx_dim, (
@@ -104,8 +104,9 @@ def representations(net, X):
             "(stale checkpoint or wrong data split: retrain with train.py)"
         )
         z_ctx = net._z_ctx(layer, ctx)
-        reps.append(layer_norm(np.maximum(0.0, z_ctx)))
-        ctx = net.next_context(z_ctx, X)
+        abar = net.expected_activation(level, z_ctx, net.candidate_probs(level, z_ctx))
+        reps.append(layer_norm(abar))
+        ctx = net.next_context(abar, X)
     return reps
 
 

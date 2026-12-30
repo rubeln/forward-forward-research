@@ -23,7 +23,7 @@ OUT_DIR = os.path.join(os.path.dirname(PROJECT), "plots", os.path.basename(PROJE
 sys.path.insert(0, PROJECT)
 
 from generate_data import SEED  # noqa: E402
-from model import VARIANTS, ResidualGoodnessFF, variant_mode  # noqa: E402
+from model import VARIANTS, ResidualGoodnessFF, cosine_lr, variant_mode  # noqa: E402
 
 # Thesis name of every model variant (``model.VARIANTS`` key) -> (label suffix, output sub-directory).
 # The main method keeps the legacy output location (sub-directory ""), because downstream scripts
@@ -143,7 +143,11 @@ def make_model(data: dict, cfg: dict = CFG) -> ResidualGoodnessFF:
 class Log:
     train_epochs: list = field(default_factory=list)
     train_loss: list = field(default_factory=list)  # mean cross-entropy per sample
-    snapshots: dict = field(default_factory=dict)  # name -> W
+    snapshots: dict = field(default_factory=dict)  # name -> (W, b)
+
+
+def snapshot(layer) -> tuple:
+    return layer.W.copy(), layer.b.copy()
 
 
 def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epochs=(1,)):
@@ -158,19 +162,21 @@ def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epoch
     model.init_layers(X_fit, y_fit, n_layers)
     logs = [Log() for _ in range(n_layers)]
     for layer, log in zip(model.layers, logs, strict=False):
-        log.snapshots["init"] = layer.W.copy()
+        log.snapshots["init"] = snapshot(layer)
 
     for ep in range(1, cfg["epochs"] + 1):
-        loss = model.train_epoch(X_fit, y_fit, cfg["lr"], cfg["batch"], rng)
+        loss = model.train_epoch(
+            X_fit, y_fit, cosine_lr(ep - 1, cfg["epochs"], cfg["lr"]), cfg["batch"], rng
+        )
         for layer, log, value in zip(model.layers, logs, loss, strict=False):
             log.train_epochs.append(ep)
             log.train_loss.append(float(value))
             if ep in snapshot_epochs:
-                log.snapshots[f"epoch{ep}"] = layer.W.copy()
+                log.snapshots[f"epoch{ep}"] = snapshot(layer)
             if ep == cfg["epochs"]:
-                log.snapshots["last"] = layer.W.copy()
+                log.snapshots["last"] = snapshot(layer)
     for layer, log in zip(model.layers, logs, strict=False):
-        log.snapshots["final"] = layer.W.copy()
+        log.snapshots["final"] = snapshot(layer)
 
     state = [
         {"ctx": ctx, "residual": residual} for ctx, residual in model.cascade_targets(X_fit, y_fit)
@@ -179,7 +185,7 @@ def train_cascade(data: dict, cfg: dict = CFG, n_layers: int = 3, snapshot_epoch
 
 
 def set_weights(layer, snap) -> None:
-    layer.W[...] = snap
+    layer.W[...], layer.b[...] = snap
 
 
 def save(fig, name: str, out_dir: str = OUT_DIR) -> str:

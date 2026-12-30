@@ -44,6 +44,8 @@ SPECTRA = {
 }
 RATIO_CSV = os.path.join(PLOTS, "layer1_error_ratio", "layer1_error_ratio.csv")
 RATIO_ORDER = ["FF-Base", "FF-RCT", "FF-RGL", "Adam-Base"]
+# figure label -> method label in the ratio csv (fig_layer1_share.py calls the main RGL method "RGL")
+RATIO_LABEL = {"FF-RGL": "RGL"}
 
 # Values printed in Table tab:exp-spectrum of the thesis, for comparison only (methods the table has).
 TABLE_RANK: dict = {}
@@ -73,15 +75,17 @@ def load_spectrum(path, method):
 
 
 def load_ratios():
-    """{method: [(dataset, kind, error_ratio)]}, one point per dataset: the mean over the seeds."""
+    """{figure label: [(dataset, kind, error_ratio)]}, one point per dataset: the mean over the seeds."""
+    csv_to_fig = {v: k for k, v in RATIO_LABEL.items()}
     acc = collections.defaultdict(lambda: collections.defaultdict(list))
     kinds = {}
     with open(RATIO_CSV, newline="") as f:
         for r in csv.DictReader(f):
             v = float(r["error_ratio"])
+            m = csv_to_fig.get(r["method"], r["method"])
             if not math.isnan(v):  # "n/a" cells of fig_layer1_share.py (different data)
-                acc[r["method"]][r["dataset"]].append(v)
-                kinds[(r["method"], r["dataset"])] = r["kind"]
+                acc[m][r["dataset"]].append(v)
+                kinds[(m, r["dataset"])] = r["kind"]
     out = collections.defaultdict(list)
     for m, per_ds in acc.items():
         for ds, vals in per_ds.items():

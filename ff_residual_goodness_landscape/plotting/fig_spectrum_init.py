@@ -10,8 +10,8 @@ names) the fit split ``X_train`` of the matching ``data/<tag>_ff[_s<seed>].npz``
 
 and the effective rank (same definition as ``fig_spectrum.py``) is computed for the representation
 
-  * after the layer normalization, ``layer_norm(relu(z_ctx))`` (what the next layer receives, column ``ln``), and
-  * before it, ``relu(z_ctx)`` (column ``relu``).
+  * after the layer normalization, ``layer_norm(abar)`` (what the next layer receives, column ``ln``), and
+  * before it, the expected activation ``abar = sum_m p_m relu(z(x, v_m))`` (column ``relu``).
 
 Output: ../../plots/ff_residual_goodness_landscape/fig_rgl_spectrum_init_summary.csv with columns
 seed, dataset, layer, units, erank_ln_trained, erank_ln_init, erank_relu_trained, erank_relu_init
@@ -37,13 +37,13 @@ def erank(R: np.ndarray) -> float:
 
 
 def reps(net, X):
-    """(relu representation, layer-normalized representation) per layer."""
+    """(expected-activation representation, layer-normalized representation) per layer."""
     out, ctx = [], X
-    for layer in net.layers:
+    for level, layer in enumerate(net.layers):
         z_ctx = net._z_ctx(layer, ctx)
-        r = np.maximum(0.0, z_ctx)
+        r = net.expected_activation(level, z_ctx, net.candidate_probs(level, z_ctx))
         out.append((r, layer_norm(r)))
-        ctx = net.next_context(z_ctx, X)
+        ctx = net.next_context(r, X)
     return out
 
 
