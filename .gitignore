@@ -9,6 +9,7 @@ performance/
 results/
 results_plots/
 results_comparison_adam/
+results_comparison_adam_mb32/
 results_comparison_forward/
 results_comparison_optimized_LR/
 data/
